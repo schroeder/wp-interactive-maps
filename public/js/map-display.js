@@ -1,11 +1,28 @@
 /**
  * Interactive Map Display Component
- * Handles frontend rendering and interaction for WordPress Interactive Maps
+ * Handles frontend rendering and interaction for WordPress Interactive Maps.
+ *
+ * Accessibility:
+ * - Every place/area is a focusable SVG element with role="button" and a label.
+ * - Enter/Space opens the details, Escape closes them.
+ * - Side layout: details panel is a labelled region; keyboard users get focus
+ *   moved to its heading. Popup layout: modal dialog with focus trap.
+ * - Focus returns to the triggering hotspot when the details are closed.
+ * - Changes are announced through a polite live region.
  */
+
+const WIM_SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * Translated string from wimData.i18n with a German fallback.
+ */
+function wimT(key, fallback) {
+  const i18n = (window.wimData && window.wimData.i18n) || {};
+  return i18n[key] || fallback;
+}
 
 class InteractiveMap {
   /**
-   * Constructor
    * @param {string} containerId - ID of the container element
    * @param {number} mapId - WordPress post ID of the map
    * @param {object} options - Configuration options
@@ -18,473 +35,505 @@ class InteractiveMap {
     }
 
     this.mapId = mapId;
+    this.uid = containerId;
     this.mapData = null;
     this.svg = null;
     this.contentPanel = null;
+    this.liveRegion = null;
     this.activeLocation = null;
-    
-    // Configuration options
+    this.lastTrigger = null;
+
     this.options = {
-      layout: options.layout || 'side', // 'side' or 'popup'
+      layout: options.layout === 'popup' ? 'popup' : 'side',
       apiUrl: options.apiUrl || '/wp-json/wim/v1',
+      nonce: options.nonce || '',
       ...options
     };
+
+    this.settings = (window.wimData && window.wimData.settings) || {};
+    this.onKeydown = this.onKeydown.bind(this);
   }
 
-  /**
-   * Initialize the interactive map
-   */
   async init() {
     try {
       await this.loadMapData();
       this.renderMap();
-      // Note: renderLocations() and setupEventListeners() are called
-      // after the map image loads in setupSVGOverlay()
+      // renderLocations() runs once the map image has loaded (setupSVGOverlay).
     } catch (error) {
       console.error('Failed to initialize interactive map:', error);
-      this.showError('Failed to load map. Please try again later.');
+      this.showError(wimT('loadError', 'Die Karte konnte nicht geladen werden. Bitte versuche es später erneut.'));
     }
   }
 
-  /**
-   * Load map data from REST API
-   */
   async loadMapData() {
-    const url = `${this.options.apiUrl}/maps/${this.mapId}`;
-    
-    try {
-      const response = await fetch(url);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      this.mapData = await response.json();
-      
-      // Validate map data
-      if (!this.mapData || !this.mapData.image_url) {
-        throw new Error('Invalid map data received');
-      }
-      
+    // Data embedded by the shortcode/block: no request needed.
+    const embedded = window.wimMaps && window.wimMaps[this.mapId];
+    if (embedded && embedded.image_url) {
+      this.mapData = embedded;
       return this.mapData;
-    } catch (error) {
-      console.error('Error loading map data:', error);
-      throw error;
     }
+
+    // Fallback: REST API (HTTP-cacheable via ETag / Cache-Control).
+    const url = `${this.options.apiUrl.replace(/\/$/, '')}/maps/${this.mapId}`;
+    const headers = {};
+    if (this.options.nonce) {
+      headers['X-WP-Nonce'] = this.options.nonce;
+    }
+
+    const response = await fetch(url, { headers, credentials: 'same-origin' });
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    this.mapData = await response.json();
+    if (!this.mapData || !this.mapData.image_url) {
+      throw new Error('Invalid map data received');
+    }
+    return this.mapData;
   }
 
   /**
-   * Render the map image and SVG overlay
+   * Render the map image, the details panel and the live region.
    */
   renderMap() {
-    if (!this.mapData) {
-      console.error('No map data available');
-      return;
-    }
-
-    // Create map wrapper
     const mapWrapper = document.createElement('div');
     mapWrapper.className = 'wim-map-wrapper';
 
-    // Create map image
     const mapImage = document.createElement('img');
-    mapImage.src = this.mapData.image_url;
-    mapImage.alt = this.mapData.title || 'Interactive Map';
+    mapImage.alt = this.mapData.title
+      ? `${wimT('mapImageAlt', 'Kartenbild')}: ${this.mapData.title}`
+      : wimT('mapImageAlt', 'Kartenbild');
     mapImage.className = 'wim-map-image';
-    
-    // Wait for image to load to get dimensions
-    mapImage.onload = () => {
-      this.setupSVGOverlay(mapWrapper, mapImage);
-    };
-
-    mapWrapper.appendChild(mapImage);
-
-    // Create content panel with placeholder
-    this.contentPanel = document.createElement('div');
-    this.contentPanel.className = `wim-content-panel wim-layout-${this.options.layout}`;
-    
-    // Add placeholder content for side layout
-    if (this.options.layout === 'side') {
-      this.contentPanel.innerHTML = `
-        <div class="wim-content-placeholder">
-          <div class="wim-placeholder-icon">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-              <circle cx="12" cy="10" r="3"></circle>
-            </svg>
-          </div>
-          <p class="wim-placeholder-text">Click on a location to view details</p>
-        </div>
-      `;
-    } else {
-      // For popup layout, keep it hidden initially
-      this.contentPanel.style.display = 'none';
+    mapImage.decoding = 'async';
+    if (this.mapData.image_width && this.mapData.image_height) {
+      // Reserve the space up front to avoid layout shift.
+      mapImage.width = this.mapData.image_width;
+      mapImage.height = this.mapData.image_height;
     }
 
-    // Clear container and add elements
+    // Register the load handler BEFORE setting src, otherwise a cached image
+    // can be "complete" before the handler exists and the overlay never appears.
+    let overlayReady = false;
+    const buildOverlay = () => {
+      if (overlayReady) {
+        return;
+      }
+      overlayReady = true;
+      this.setupSVGOverlay(mapWrapper);
+    };
+    mapImage.addEventListener('load', buildOverlay);
+    mapImage.addEventListener('error', () => {
+      console.error('Interactive map: failed to load map image', this.mapData.image_url);
+    });
+    mapImage.src = this.mapData.image_url;
+    if (mapImage.complete && mapImage.naturalWidth > 0) {
+      buildOverlay();
+    }
+    mapWrapper.appendChild(mapImage);
+
+    // Details panel.
+    this.contentPanel = document.createElement('div');
+    this.contentPanel.id = `${this.uid}-details`;
+    this.contentPanel.className = `wim-content-panel wim-layout-${this.options.layout}`;
+
+    if (this.options.layout === 'popup') {
+      this.contentPanel.setAttribute('role', 'dialog');
+      this.contentPanel.setAttribute('aria-modal', 'true');
+      this.contentPanel.hidden = true;
+    } else {
+      this.contentPanel.setAttribute('role', 'region');
+      this.contentPanel.setAttribute('aria-label', wimT('detailsLabel', 'Details zum Ort'));
+      this.renderPlaceholder();
+    }
+
+    // Visually hidden live region for screen reader announcements.
+    this.liveRegion = document.createElement('div');
+    this.liveRegion.className = 'wim-sr-only';
+    this.liveRegion.setAttribute('aria-live', 'polite');
+    this.liveRegion.setAttribute('aria-atomic', 'true');
+
     this.container.innerHTML = '';
-    this.container.className = `wim-container wim-layout-${this.options.layout}`;
+    this.container.classList.add('wim-container', `wim-layout-${this.options.layout}`);
     this.container.appendChild(mapWrapper);
     this.container.appendChild(this.contentPanel);
+    this.container.appendChild(this.liveRegion);
+
+    this.container.addEventListener('keydown', this.onKeydown);
   }
 
-  /**
-   * Setup SVG overlay on the map
-   */
-  setupSVGOverlay(mapWrapper, mapImage) {
-    // Create SVG overlay
-    this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  renderPlaceholder() {
+    this.contentPanel.innerHTML = `
+      <div class="wim-content-placeholder">
+        <div class="wim-placeholder-icon" aria-hidden="true">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" focusable="false">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+        </div>
+        <p class="wim-placeholder-text">${this.escapeHtml(wimT('placeholder', 'Klicke auf einen Ort oder wähle ihn mit der Tab-Taste aus, um die Details zu sehen.'))}</p>
+      </div>
+    `;
+  }
+
+  setupSVGOverlay(mapWrapper) {
+    this.svg = document.createElementNS(WIM_SVG_NS, 'svg');
     this.svg.setAttribute('class', 'wim-overlay');
     this.svg.setAttribute('viewBox', `0 0 ${this.mapData.image_width} ${this.mapData.image_height}`);
     this.svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    
+    this.svg.setAttribute('role', 'group');
+    this.svg.setAttribute('aria-label', wimT('mapLabel', 'Orte auf der Karte'));
     mapWrapper.appendChild(this.svg);
-    
-    // Render locations after SVG is ready
+
     this.renderLocations();
-    
-    // Setup event listeners after locations are rendered
     this.setupEventListeners();
   }
 
   /**
-   * Render all locations on the map
+   * Render areas first and places on top, so markers inside areas stay
+   * clickable and the tab order runs from large areas to single places.
    */
   renderLocations() {
-    if (!this.svg || !this.mapData || !this.mapData.locations) {
+    if (!this.svg || !this.mapData || !Array.isArray(this.mapData.locations)) {
       return;
     }
-
-    // Clear existing locations
     this.svg.innerHTML = '';
 
-    // Render each location
-    this.mapData.locations.forEach(location => {
-      if (location.type === 'place') {
-        this.renderPlaceMarker(location);
-      } else if (location.type === 'area') {
-        this.renderAreaPolygon(location);
-      }
-    });
+    const locations = this.mapData.locations;
+    locations.filter(l => l.type === 'area').forEach(l => this.renderAreaPolygon(l));
+    locations.filter(l => l.type === 'place').forEach(l => this.renderPlaceMarker(l));
   }
 
   /**
-   * Render a place marker
+   * Create the focusable group element shared by markers and areas.
    */
+  createHotspotGroup(location, className) {
+    const group = document.createElementNS(WIM_SVG_NS, 'g');
+    group.setAttribute('class', className);
+    group.setAttribute('data-location-id', location.id);
+    group.setAttribute('tabindex', '0');
+    group.setAttribute('role', 'button');
+    group.setAttribute('aria-label', location.title || wimT('untitled', 'Ort ohne Titel'));
+    group.setAttribute('aria-controls', this.contentPanel.id);
+    group.setAttribute(this.options.layout === 'popup' ? 'aria-haspopup' : 'aria-pressed', this.options.layout === 'popup' ? 'dialog' : 'false');
+    group.locationData = location;
+    return group;
+  }
+
   renderPlaceMarker(location) {
-    if (!location.coordinates || typeof location.coordinates.x === 'undefined' || typeof location.coordinates.y === 'undefined') {
-      console.warn('Invalid place coordinates for location:', location);
+    const c = location.coordinates;
+    if (!c || typeof c.x === 'undefined' || typeof c.y === 'undefined') {
       return;
     }
 
-    const defaultColor = window.wimData?.settings?.markerColor || '#ff6600';
-    const color = location.color || defaultColor;
-    const x = location.coordinates.x;
-    const y = location.coordinates.y;
+    const color = location.color || this.settings.markerColor || '#ff6600';
+    const group = this.createHotspotGroup(location, 'wim-marker wim-hotspot');
 
-    // Create marker group
-    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    group.setAttribute('class', 'wim-marker');
-    group.setAttribute('data-location-id', location.id);
-    group.style.cursor = 'pointer';
-
-    // Create larger invisible circle for easier clicking
-    const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    hitArea.setAttribute('cx', x);
-    hitArea.setAttribute('cy', y);
+    // Larger invisible circle for easier clicking/tapping.
+    const hitArea = document.createElementNS(WIM_SVG_NS, 'circle');
+    hitArea.setAttribute('cx', c.x);
+    hitArea.setAttribute('cy', c.y);
     hitArea.setAttribute('r', '15');
     hitArea.setAttribute('fill', 'transparent');
-    hitArea.setAttribute('stroke', 'none');
     hitArea.setAttribute('class', 'wim-marker-hitarea');
 
-    // Create marker circle
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', x);
-    circle.setAttribute('cy', y);
+    const circle = document.createElementNS(WIM_SVG_NS, 'circle');
+    circle.setAttribute('cx', c.x);
+    circle.setAttribute('cy', c.y);
     circle.setAttribute('r', '8');
     circle.setAttribute('fill', color);
     circle.setAttribute('stroke', '#ffffff');
     circle.setAttribute('stroke-width', '2');
     circle.setAttribute('class', 'wim-marker-circle');
-    circle.style.pointerEvents = 'none';
+
+    // Focus ring drawn inside the SVG (CSS outlines on SVG groups are unreliable).
+    const ring = document.createElementNS(WIM_SVG_NS, 'circle');
+    ring.setAttribute('cx', c.x);
+    ring.setAttribute('cy', c.y);
+    ring.setAttribute('r', '13');
+    ring.setAttribute('class', 'wim-focus-ring');
 
     group.appendChild(hitArea);
+    group.appendChild(ring);
     group.appendChild(circle);
-    
-    // Store location data
-    group.locationData = location;
-
     this.svg.appendChild(group);
   }
 
-  /**
-   * Render an area polygon
-   */
   renderAreaPolygon(location) {
-    if (!location.coordinates || !location.coordinates.points || !Array.isArray(location.coordinates.points)) {
-      console.warn('Invalid area coordinates for location:', location);
+    const c = location.coordinates;
+    if (!c || !Array.isArray(c.points) || c.points.length < 3) {
       return;
     }
 
-    const defaultFillColor = window.wimData?.settings?.areaFillColor || '#3388ff';
-    const defaultStrokeColor = window.wimData?.settings?.areaStrokeColor || '#0055cc';
-    const defaultOpacity = window.wimData?.settings?.areaFillOpacity || 0.3;
-    
-    const fillColor = location.color || defaultFillColor;
-    const strokeColor = defaultStrokeColor;
-    const points = location.coordinates.points;
+    const pointsString = c.points.map(p => `${p[0]},${p[1]}`).join(' ');
+    const group = this.createHotspotGroup(location, 'wim-area wim-hotspot');
 
-    // Convert points array to SVG polygon points string
-    const pointsString = points.map(point => `${point[0]},${point[1]}`).join(' ');
-
-    // Create polygon group
-    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    group.setAttribute('class', 'wim-area');
-    group.setAttribute('data-location-id', location.id);
-    group.style.cursor = 'pointer';
-
-    // Create polygon
-    const polygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    const polygon = document.createElementNS(WIM_SVG_NS, 'polygon');
     polygon.setAttribute('points', pointsString);
-    polygon.setAttribute('fill', fillColor);
-    polygon.setAttribute('fill-opacity', defaultOpacity);
-    polygon.setAttribute('stroke', strokeColor);
+    polygon.setAttribute('fill', location.color || this.settings.areaFillColor || '#3388ff');
+    polygon.setAttribute('fill-opacity', this.getAreaOpacity());
+    polygon.setAttribute('stroke', this.settings.areaStrokeColor || '#0055cc');
     polygon.setAttribute('stroke-width', '2');
     polygon.setAttribute('class', 'wim-area-polygon');
 
-    group.appendChild(polygon);
-    
-    // Store location data
-    group.locationData = location;
+    const ring = document.createElementNS(WIM_SVG_NS, 'polygon');
+    ring.setAttribute('points', pointsString);
+    ring.setAttribute('class', 'wim-focus-ring');
 
+    group.appendChild(polygon);
+    group.appendChild(ring);
     this.svg.appendChild(group);
   }
 
-  /**
-   * Setup event listeners
-   */
+  getAreaOpacity() {
+    const value = parseFloat(this.settings.areaFillOpacity);
+    return Number.isFinite(value) ? value : 0.3;
+  }
+
   setupEventListeners() {
     if (!this.svg) {
-      console.warn('Cannot setup event listeners: SVG not found');
       return;
     }
 
-    // Add click handlers to all markers and areas
-    const markers = this.svg.querySelectorAll('.wim-marker');
-    console.log(`Setting up event listeners for ${markers.length} markers`);
-    markers.forEach(marker => {
-      marker.addEventListener('click', (e) => {
+    this.svg.querySelectorAll('.wim-hotspot').forEach(el => {
+      el.addEventListener('click', e => {
         e.stopPropagation();
-        console.log('Marker clicked:', marker.locationData);
-        this.showLocationContent(marker.locationData);
-      });
-    });
-
-    const areas = this.svg.querySelectorAll('.wim-area');
-    console.log(`Setting up event listeners for ${areas.length} areas`);
-    areas.forEach(area => {
-      // Click handler
-      area.addEventListener('click', (e) => {
-        e.stopPropagation();
-        console.log('Area clicked:', area.locationData);
-        this.showLocationContent(area.locationData);
+        // detail === 0 means the click came from the keyboard/assistive tech.
+        this.showLocationContent(el.locationData, el, e.detail === 0);
       });
 
-      // Hover effect
-      area.addEventListener('mouseenter', () => {
-        const polygon = area.querySelector('.wim-area-polygon');
-        if (polygon) {
-          const currentOpacity = parseFloat(polygon.getAttribute('fill-opacity')) || 0.3;
-          polygon.setAttribute('fill-opacity', Math.min(currentOpacity + 0.2, 1));
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          e.preventDefault();
+          this.showLocationContent(el.locationData, el, true);
         }
       });
 
-      area.addEventListener('mouseleave', () => {
-        const polygon = area.querySelector('.wim-area-polygon');
-        if (polygon) {
-          const defaultOpacity = window.wimData?.settings?.areaFillOpacity || 0.3;
-          polygon.setAttribute('fill-opacity', defaultOpacity);
-        }
-      });
+      if (el.classList.contains('wim-area')) {
+        const emphasize = () => this.setAreaEmphasis(el, true);
+        const reset = () => this.setAreaEmphasis(el, false);
+        el.addEventListener('mouseenter', emphasize);
+        el.addEventListener('mouseleave', reset);
+        el.addEventListener('focus', emphasize);
+        el.addEventListener('blur', reset);
+      }
     });
   }
 
+  setAreaEmphasis(area, on) {
+    const polygon = area.querySelector('.wim-area-polygon');
+    if (!polygon) {
+      return;
+    }
+    const base = this.getAreaOpacity();
+    polygon.setAttribute('fill-opacity', on ? Math.min(base + 0.2, 1) : base);
+  }
+
   /**
-   * Show location content in panel
+   * Show location details.
+   * @param {object} location
+   * @param {Element} trigger - hotspot element that opened the details
+   * @param {boolean} fromKeyboard - move focus into the panel if true
    */
-  showLocationContent(location) {
-    console.log('showLocationContent called with:', location);
-    console.log('contentPanel exists:', !!this.contentPanel);
-    
+  showLocationContent(location, trigger, fromKeyboard) {
     if (!location || !this.contentPanel) {
-      console.warn('Cannot show location content: missing location or contentPanel');
       return;
     }
 
     this.activeLocation = location;
+    this.lastTrigger = trigger || null;
 
-    // Build content HTML
-    let contentHTML = `
+    const titleId = `${this.uid}-title`;
+    const title = location.title || wimT('untitled', 'Ort ohne Titel');
+    let html = `
       <div class="wim-content-header">
-        <h3 class="wim-content-title">${this.escapeHtml(location.title)}</h3>
-        <button class="wim-close-button" aria-label="Close">&times;</button>
+        <h3 class="wim-content-title" id="${titleId}" tabindex="-1">${this.escapeHtml(title)}</h3>
+        <button type="button" class="wim-close-button" aria-label="${this.escapeHtml(wimT('close', 'Schließen'))}">
+          <span aria-hidden="true">&times;</span>
+        </button>
       </div>
       <div class="wim-content-body">
     `;
 
-    // Add description/content
+    // Content is rendered and filtered server-side (the_content / wp_kses_post).
     if (location.content) {
-      contentHTML += `<div class="wim-content-description">${location.content}</div>`;
+      html += `<div class="wim-content-description">${location.content}</div>`;
     }
 
-    // Add images if available
-    if (location.images && location.images.length > 0) {
-      contentHTML += '<div class="wim-content-images">';
+    if (Array.isArray(location.images) && location.images.length > 0) {
+      html += '<div class="wim-content-images">';
       location.images.forEach(image => {
-        contentHTML += `
-          <img src="${this.escapeHtml(image.url)}" 
-               alt="${this.escapeHtml(image.alt || location.title)}" 
-               class="wim-content-image">
-        `;
+        html += `<img src="${this.escapeHtml(image.url)}" alt="${this.escapeHtml(image.alt || '')}" class="wim-content-image" loading="lazy" decoding="async">`;
       });
-      contentHTML += '</div>';
+      html += '</div>';
     }
+    html += '</div>';
 
-    contentHTML += '</div>';
+    this.contentPanel.innerHTML = html;
+    this.contentPanel.setAttribute('aria-labelledby', titleId);
+    this.contentPanel.removeAttribute('aria-label');
 
-    this.contentPanel.innerHTML = contentHTML;
-    
-    // Only change display for popup layout
-    if (this.options.layout === 'popup') {
-      this.contentPanel.style.display = 'block';
-    }
+    this.contentPanel.querySelector('.wim-close-button')
+      .addEventListener('click', () => this.closeLocationContent());
 
-    // Add close button handler
-    const closeButton = this.contentPanel.querySelector('.wim-close-button');
-    if (closeButton) {
-      closeButton.addEventListener('click', () => {
-        this.closeLocationContent();
-      });
-    }
-
-    // Highlight active location
     this.highlightActiveLocation(location.id);
+
+    if (this.options.layout === 'popup') {
+      this.contentPanel.hidden = false;
+      // Dialog: focus always moves inside.
+      this.contentPanel.querySelector('.wim-close-button').focus();
+    } else {
+      this.announce(wimT('opened', 'Details angezeigt: %s').replace('%s', title));
+      if (fromKeyboard) {
+        this.contentPanel.querySelector('.wim-content-title').focus({ preventScroll: false });
+      }
+    }
   }
 
-  /**
-   * Close location content panel
-   */
   closeLocationContent() {
-    if (this.contentPanel) {
-      if (this.options.layout === 'side') {
-        // Show placeholder again for side layout
-        this.contentPanel.innerHTML = `
-          <div class="wim-content-placeholder">
-            <div class="wim-placeholder-icon">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                <circle cx="12" cy="10" r="3"></circle>
-              </svg>
-            </div>
-            <p class="wim-placeholder-text">Click on a location to view details</p>
-          </div>
-        `;
-      } else {
-        // Hide for popup layout
-        this.contentPanel.style.display = 'none';
-        this.contentPanel.innerHTML = '';
-      }
+    if (!this.contentPanel) {
+      return;
+    }
+
+    if (this.options.layout === 'side') {
+      this.renderPlaceholder();
+      this.contentPanel.removeAttribute('aria-labelledby');
+      this.contentPanel.setAttribute('aria-label', wimT('detailsLabel', 'Details zum Ort'));
+      this.announce(wimT('closed', 'Details geschlossen'));
+    } else {
+      this.contentPanel.hidden = true;
+      this.contentPanel.innerHTML = '';
     }
 
     this.activeLocation = null;
     this.removeLocationHighlight();
+
+    // Return focus to where the user was.
+    if (this.lastTrigger && document.contains(this.lastTrigger)) {
+      this.lastTrigger.focus();
+    }
+    this.lastTrigger = null;
   }
 
   /**
-   * Highlight the active location
+   * Escape closes the details; Tab is trapped inside the popup dialog.
    */
-  highlightActiveLocation(locationId) {
-    // Remove previous highlights
-    this.removeLocationHighlight();
+  onKeydown(e) {
+    if (!this.activeLocation) {
+      return;
+    }
 
-    // Add highlight to active location
-    const locationElement = this.svg.querySelector(`[data-location-id="${locationId}"]`);
-    if (locationElement) {
-      locationElement.classList.add('wim-active');
+    if (e.key === 'Escape' || e.key === 'Esc') {
+      e.preventDefault();
+      this.closeLocationContent();
+      return;
+    }
+
+    if (e.key === 'Tab' && this.options.layout === 'popup' && !this.contentPanel.hidden) {
+      const focusable = Array.from(this.contentPanel.querySelectorAll(
+        'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      ));
+      if (focusable.length === 0) {
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!this.contentPanel.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   }
 
-  /**
-   * Remove location highlight
-   */
+  highlightActiveLocation(locationId) {
+    this.removeLocationHighlight();
+    if (!this.svg) {
+      return;
+    }
+    const el = this.svg.querySelector(`[data-location-id="${Number(locationId)}"]`);
+    if (el) {
+      el.classList.add('wim-active');
+      if (el.hasAttribute('aria-pressed')) {
+        el.setAttribute('aria-pressed', 'true');
+      }
+    }
+  }
+
   removeLocationHighlight() {
     if (!this.svg) {
       return;
     }
-
-    const activeElements = this.svg.querySelectorAll('.wim-active');
-    activeElements.forEach(element => {
-      element.classList.remove('wim-active');
+    this.svg.querySelectorAll('.wim-active').forEach(el => {
+      el.classList.remove('wim-active');
+      if (el.hasAttribute('aria-pressed')) {
+        el.setAttribute('aria-pressed', 'false');
+      }
     });
   }
 
-  /**
-   * Escape HTML to prevent XSS
-   */
-  escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+  announce(message) {
+    if (!this.liveRegion) {
+      return;
+    }
+    // Clear first so repeated identical messages are announced again.
+    this.liveRegion.textContent = '';
+    window.setTimeout(() => {
+      this.liveRegion.textContent = message;
+    }, 50);
   }
 
-  /**
-   * Show error message
-   */
+  escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML.replace(/"/g, '&quot;');
+  }
+
   showError(message) {
-    this.container.innerHTML = `
-      <div class="wim-error">
-        <p>${message}</p>
-      </div>
-    `;
+    this.container.innerHTML = `<div class="wim-error" role="alert"><p>${this.escapeHtml(message)}</p></div>`;
   }
 }
 
-// Export for use in WordPress
 if (typeof window !== 'undefined') {
   window.InteractiveMap = InteractiveMap;
 }
 
 /**
- * Auto-initialize maps from Gutenberg blocks and shortcodes
+ * Auto-initialize maps from Gutenberg blocks and shortcodes.
  */
-document.addEventListener('DOMContentLoaded', function() {
-  // Apply custom CSS if provided
-  if (window.wimData?.settings?.customCss) {
-    const style = document.createElement('style');
-    style.textContent = window.wimData.settings.customCss;
-    document.head.appendChild(style);
-  }
-  
-  // Find all map containers with data attributes
-  const mapContainers = document.querySelectorAll('.wim-map-container[data-map-id]');
-  
-  mapContainers.forEach((container, index) => {
-    const mapId = parseInt(container.getAttribute('data-map-id'));
-    const defaultLayout = window.wimData?.settings?.defaultLayout || 'side';
-    const layout = container.getAttribute('data-layout') || defaultLayout;
-    
-    // Generate unique ID if not present
+function wimInitMaps() {
+  const data = window.wimData || {};
+  const defaultLayout = (data.settings && data.settings.defaultLayout) || 'side';
+
+  document.querySelectorAll('.wim-map-container[data-map-id]').forEach((container, index) => {
+    if (container.dataset.wimInitialized) {
+      return;
+    }
+    const mapId = parseInt(container.getAttribute('data-map-id'), 10);
+    if (!(mapId > 0)) {
+      return;
+    }
+    container.dataset.wimInitialized = '1';
+
     if (!container.id) {
       container.id = `wim-map-${mapId}-${index}`;
     }
-    
-    // Initialize the map
-    if (mapId > 0) {
-      const map = new InteractiveMap(container.id, mapId, {
-        layout: layout,
-        apiUrl: window.wimData?.restUrl || '/wp-json/wim/v1'
-      });
-      map.init();
-    }
+
+    const map = new InteractiveMap(container.id, mapId, {
+      layout: container.getAttribute('data-layout') || defaultLayout,
+      apiUrl: data.restUrl || '/wp-json/wim/v1',
+      nonce: data.nonce || ''
+    });
+    map.init();
   });
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', wimInitMaps);
+} else {
+  wimInitMaps();
+}

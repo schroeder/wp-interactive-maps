@@ -15,45 +15,52 @@ if ( ! defined( 'WPINC' ) ) {
  * Handles Gutenberg block registration for interactive maps.
  */
 class WIM_Gutenberg_Block {
-    
+
     /**
      * Initialize the class.
      */
     public function __construct() {
-        add_action( 'init', array( $this, 'register_block' ) );
+        // After wim_register_frontend_assets() (priority 10), so block.json
+        // can reference the registered frontend handles.
+        add_action( 'init', array( $this, 'register_block' ), 20 );
     }
-    
+
     /**
-     * Register the interactive map Gutenberg block.
+     * Register the interactive map block from block.json.
      */
     public function register_block() {
-        // Register the block using block.json with render callback
-        register_block_type( WIM_PLUGIN_DIR . 'blocks/map-block', array(
-            'render_callback' => array( $this, 'render_block' ),
-        ) );
+        register_block_type(
+            WIM_PLUGIN_DIR . 'blocks/map-block',
+            array(
+                'render_callback' => array( $this, 'render_block' ),
+            )
+        );
+
+        if ( function_exists( 'wp_set_script_translations' ) ) {
+            wp_set_script_translations( 'wim-interactive-map-editor-script', 'wp-interactive-maps', WIM_PLUGIN_DIR . 'languages' );
+        }
     }
-    
+
     /**
      * Render the block on the frontend.
+     *
+     * Calls the shared renderer directly instead of going through
+     * do_shortcode(), and outputs the block wrapper attributes so alignment
+     * (wide/full), custom classes and anchors work.
      *
      * @param array $attributes Block attributes.
      * @return string Block HTML output.
      */
     public function render_block( $attributes ) {
         $map_id = isset( $attributes['mapId'] ) ? absint( $attributes['mapId'] ) : 0;
-        $layout = isset( $attributes['layout'] ) ? sanitize_text_field( $attributes['layout'] ) : 'side';
-        
-        // Don't render if no map is selected
+        $layout = isset( $attributes['layout'] ) ? sanitize_key( $attributes['layout'] ) : '';
+
+        // Nothing selected yet: render nothing on the frontend.
         if ( ! $map_id ) {
             return '';
         }
-        
-        // Use WordPress do_shortcode to render the map
-        return do_shortcode( sprintf(
-            '[interactive_map id="%d" layout="%s"]',
-            $map_id,
-            $layout
-        ) );
+
+        return WIM_Shortcode::render_map( $map_id, $layout, get_block_wrapper_attributes() );
     }
 }
 

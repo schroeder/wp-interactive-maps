@@ -1,0 +1,277 @@
+/**
+ * Visual Hotspot Editor styles (Map edit screen).
+ *
+ * @package WP_Interactive_Maps
+ * @since 1.1.0
+ */
+
+.wim-he {
+  border: 1px solid #c3c4c7;
+  background: #fff;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.wim-he-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f6f7f7;
+  border-bottom: 1px solid #dcdcde;
+  flex-wrap: wrap;
+}
+
+.wim-he-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wim-he-tool .dashicons {
+  vertical-align: text-bottom;
+}
+
+.wim-he-tool.is-active {
+  background: #2271b1;
+  border-color: #2271b1;
+  color: #fff;
+}
+
+.wim-he-zoom {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.wim-he-zoom .dashicons {
+  vertical-align: middle;
+}
+
+.wim-he-hint {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #50575e;
+  background: #fff;
+  border-bottom: 1px solid #f0f0f1;
+}
+
+.wim-he-body {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex-wrap: wrap;
+}
+
+.wim-he-canvas-wrap {
+  flex: 1 1 60%;
+  min-width: 320px;
+  position: relative;
+  background: #1d2327;
+  padding: 10px;
+}
+
+.wim-he-canvas {
+  width: 100%;
+}
+
+.wim-he-stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.wim-he-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.wim-he-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.wim-he-shape {
+  cursor: move;
+}
+
+.wim-he-shape.is-selected .wim-he-place circle,
+.wim-he-shape.is-selected polygon {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.9));
+}
+
+.wim-he-vertex {
+  cursor: grab;
+}
+
+.wim-he-status {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 3px;
+  font-size: 12px;
+  color: #1d2327;
+  display: none;
+}
+
+.wim-he-sidebar {
+  flex: 1 1 320px;
+  min-width: 280px;
+  max-width: 420px;
+  border-left: 1px solid #dcdcde;
+  display: flex;
+  flex-direction: column;
+}
+
+.wim-he-list-wrap {
+  padding: 12px;
+  border-bottom: 1px solid #f0f0f1;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.wim-he-list-wrap h4 {
+  margin: 0 0 8px;
+}
+
+.wim-he-list {
+  margin: 0;
+  list-style: none;
+}
+
+.wim-he-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.wim-he-list-item:hover {
+  background: #f0f6fc;
+}
+
+.wim-he-list-item.is-selected {
+  background: #2271b1;
+  color: #fff;
+}
+
+.wim-he-list-item.is-selected .dashicons {
+  color: #fff !important;
+}
+
+.wim-he-list-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wim-he-empty,
+.wim-he-panel-empty {
+  color: #646970;
+  font-size: 13px;
+}
+
+.wim-he-panel {
+  padding: 12px;
+}
+
+.wim-he-panel h4 {
+  margin: 0 0 10px;
+}
+
+.wim-he-images {
+  display: inline-block;
+}
+
+.wim-he-thumb {
+  position: relative;
+  display: inline-block;
+  margin: 4px 6px 4px 0;
+}
+
+.wim-he-thumb img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+}
+
+.wim-he-thumb-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  line-height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: #d63638;
+  color: #fff;
+  cursor: pointer;
+  padding: 0;
+}
+
+.wim-he-panel-actions {
+  margin-top: 12px;
+}
+
+/* Status row in the edit panel */
+.wim-he-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  margin-bottom: 12px;
+}
+
+.wim-he-status-publish {
+  background: #edfaef;
+  border: 1px solid #a6e0b0;
+}
+
+.wim-he-status-draft {
+  background: #fcf3e6;
+  border: 1px solid #f0cf94;
+}
+
+.wim-he-status-badge {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Draft markers in the hotspot list */
+.wim-he-list-item.is-draft .wim-he-list-title {
+  opacity: 0.75;
+  font-style: italic;
+}
+
+.wim-he-draft-tag {
+  margin-left: auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: #f0cf94;
+  color: #674f1a;
+  border-radius: 2px;
+  padding: 1px 5px;
+}
+
+.wim-he-list-item.is-selected .wim-he-draft-tag {
+  background: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}

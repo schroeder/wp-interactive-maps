@@ -125,14 +125,16 @@ class WIM_Post_Types {
 
         $args = array(
             'labels'             => $labels,
-            'public'             => true,
-            'publicly_queryable' => true,
+            'public'             => false,
+            'publicly_queryable' => false,
+            'exclude_from_search'=> true,
             'show_ui'            => true,
             'show_in_menu'       => 'edit.php?post_type=wim_map',
-            'query_var'          => true,
-            'rewrite'            => array( 'slug' => 'location' ),
+            // Locations are only shown inside a map, never as standalone pages.
+            'query_var'          => false,
+            'rewrite'            => false,
             'capability_type'    => 'post',
-            'has_archive'        => true,
+            'has_archive'        => false,
             'hierarchical'       => false,
             'menu_position'      => null,
             'menu_icon'          => 'dashicons-location',
@@ -160,7 +162,7 @@ class WIM_Post_Types {
                 'single'            => true,
                 'show_in_rest'      => true,
                 'sanitize_callback' => 'absint',
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
 
@@ -173,7 +175,7 @@ class WIM_Post_Types {
                 'single'            => true,
                 'show_in_rest'      => true,
                 'sanitize_callback' => 'absint',
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
 
@@ -186,7 +188,7 @@ class WIM_Post_Types {
                 'single'            => true,
                 'show_in_rest'      => true,
                 'sanitize_callback' => 'absint',
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
 
@@ -200,7 +202,7 @@ class WIM_Post_Types {
                 'single'            => true,
                 'show_in_rest'      => true,
                 'sanitize_callback' => 'absint',
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
 
@@ -213,7 +215,7 @@ class WIM_Post_Types {
                 'single'            => true,
                 'show_in_rest'      => true,
                 'sanitize_callback' => array( 'WIM_Sanitization', 'sanitize_location_type' ),
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
 
@@ -225,8 +227,8 @@ class WIM_Post_Types {
                 'description'       => __( 'Location coordinates as JSON', 'wp-interactive-maps' ),
                 'single'            => true,
                 'show_in_rest'      => true,
-                'sanitize_callback' => 'sanitize_text_field',
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'sanitize_callback' => array( 'WIM_Sanitization', 'sanitize_coordinates_meta' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
 
@@ -239,7 +241,7 @@ class WIM_Post_Types {
                 'single'            => true,
                 'show_in_rest'      => true,
                 'sanitize_callback' => 'sanitize_hex_color',
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
 
@@ -251,8 +253,8 @@ class WIM_Post_Types {
                 'description'       => __( 'Location image attachment IDs as JSON array', 'wp-interactive-maps' ),
                 'single'            => true,
                 'show_in_rest'      => true,
-                'sanitize_callback' => 'sanitize_text_field',
-                'auth_callback'     => array( 'WIM_Sanitization', 'user_can_edit_maps' ),
+                'sanitize_callback' => array( 'WIM_Sanitization', 'sanitize_image_ids_json' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );
     }

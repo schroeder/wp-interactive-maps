@@ -29,7 +29,6 @@ class WIM_Meta_Boxes {
         add_action( 'save_post', array( $this, 'save_location_meta_box' ), 10, 2 );
         add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_media_uploader' ) );
         add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_location_scripts' ) );
-        add_action( 'wp_ajax_wim_get_map_data', array( $this, 'ajax_get_map_data' ) );
     }
 
     /**
@@ -41,6 +40,16 @@ class WIM_Meta_Boxes {
             'wim_map_details',
             __( 'Map Details', 'wp-interactive-maps' ),
             array( $this, 'render_map_meta_box' ),
+            'wim_map',
+            'normal',
+            'high'
+        );
+
+        // Visual hotspot editor (only for existing maps that already have an image).
+        add_meta_box(
+            'wim_map_hotspots',
+            __( 'Hotspots bearbeiten', 'wp-interactive-maps' ),
+            array( $this, 'render_hotspot_editor_meta_box' ),
             'wim_map',
             'normal',
             'high'
@@ -64,7 +73,7 @@ class WIM_Meta_Boxes {
      */
     public function enqueue_media_uploader( $hook ) {
         // Only load on post edit screens
-        if ( ! in_array( $hook, array( 'post.php', 'post-new.php' ) ) ) {
+        if ( ! in_array( $hook, array( 'post.php', 'post-new.php' ), true ) ) {
             return;
         }
 
@@ -73,16 +82,98 @@ class WIM_Meta_Boxes {
             return;
         }
 
-        // Enqueue admin styles
-        wp_enqueue_style(
-            'wim-admin-styles',
-            plugin_dir_url( dirname( __FILE__ ) ) . 'admin/css/admin-styles.css',
-            array(),
-            '1.0.0'
-        );
-
         // Enqueue WordPress media uploader
         wp_enqueue_media();
+
+        // Load the TinyMCE/Quicktags editor so the hotspot panel can offer rich text.
+        wp_enqueue_editor();
+
+        // Visual hotspot editor assets (dashicons are needed for the toolbar icons).
+        wp_enqueue_style( 'dashicons' );
+        wp_enqueue_style(
+            'wim-hotspot-editor',
+            WIM_PLUGIN_URL . 'admin/css/hotspot-editor.css',
+            array(),
+            WIM_VERSION
+        );
+        wp_enqueue_script(
+            'wim-hotspot-editor',
+            WIM_PLUGIN_URL . 'admin/js/map-hotspot-editor.js',
+            array( 'wp-editor', 'jquery' ),
+            WIM_VERSION,
+            true
+        );
+
+        $map_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
+        wp_localize_script(
+            'wim-hotspot-editor',
+            'wimHotspotEditor',
+            array(
+                'restUrl' => esc_url_raw( rest_url( 'wim/v1' ) ),
+                'nonce'   => wp_create_nonce( 'wp_rest' ),
+                'mapId'   => $map_id,
+                'i18n'    => array(
+                    'loading'      => __( 'Lade Karte …', 'wp-interactive-maps' ),
+                    'noImage'      => __( 'Diese Karte hat noch kein Bild. Bitte oben ein Kartenbild auswählen und die Karte speichern.', 'wp-interactive-maps' ),
+                    'loadError'    => __( 'Fehler beim Laden: ', 'wp-interactive-maps' ),
+                    'saving'       => __( 'Speichere …', 'wp-interactive-maps' ),
+                    'saveError'    => __( 'Fehler beim Speichern: ', 'wp-interactive-maps' ),
+                    'toolSelect'   => __( 'Auswählen', 'wp-interactive-maps' ),
+                    'toolPlace'    => __( 'Punkt', 'wp-interactive-maps' ),
+                    'toolArea'     => __( 'Fläche', 'wp-interactive-maps' ),
+                    'hintSelect'   => __( 'Hotspot anklicken zum Bearbeiten. Punkte und Eckpunkte lassen sich ziehen. Rechtsklick auf einen Eckpunkt löscht ihn.', 'wp-interactive-maps' ),
+                    'hintPlace'    => __( 'Auf die Karte klicken, um einen Punkt zu setzen.', 'wp-interactive-maps' ),
+                    'hintArea'     => __( 'Nacheinander Eckpunkte klicken. Doppelklick oder „Fläche schließen" beendet die Fläche.', 'wp-interactive-maps' ),
+                    'hotspotsTitle'=> __( 'Hotspots', 'wp-interactive-maps' ),
+                    'noHotspots'   => __( 'Noch keine Hotspots. Wähle „Punkt" oder „Fläche" und klicke auf die Karte.', 'wp-interactive-maps' ),
+                    'untitled'     => __( '(ohne Titel)', 'wp-interactive-maps' ),
+                    'newPlace'     => __( 'Neuer Punkt', 'wp-interactive-maps' ),
+                    'newArea'      => __( 'Neue Fläche', 'wp-interactive-maps' ),
+                    'finishArea'   => __( 'Fläche schließen', 'wp-interactive-maps' ),
+                    'minThree'     => __( 'Eine Fläche braucht mindestens 3 Eckpunkte.', 'wp-interactive-maps' ),
+                    'editHotspot'  => __( 'Hotspot bearbeiten', 'wp-interactive-maps' ),
+                    'fieldTitle'   => __( 'Titel', 'wp-interactive-maps' ),
+                    'fieldContent' => __( 'Beschreibung', 'wp-interactive-maps' ),
+                    'fieldColor'   => __( 'Farbe', 'wp-interactive-maps' ),
+                    'fieldImages'  => __( 'Bilder', 'wp-interactive-maps' ),
+                    'addImages'    => __( 'Bilder hinzufügen', 'wp-interactive-maps' ),
+                    'selectImages' => __( 'Bilder auswählen', 'wp-interactive-maps' ),
+                    'useImages'    => __( 'Übernehmen', 'wp-interactive-maps' ),
+                    'mediaMissing' => __( 'Der WordPress-Medienmanager ist nicht verfügbar.', 'wp-interactive-maps' ),
+                    'selectHint'   => __( 'Keinen Hotspot ausgewählt.', 'wp-interactive-maps' ),
+                    'save'         => __( 'Speichern', 'wp-interactive-maps' ),
+                    'delete'       => __( 'Löschen', 'wp-interactive-maps' ),
+                    'confirmDelete'=> __( 'Diesen Hotspot wirklich löschen?', 'wp-interactive-maps' ),
+                    'statusPublished' => __( 'Veröffentlicht', 'wp-interactive-maps' ),
+                    'statusDraft'  => __( 'Entwurf (im Frontend noch nicht sichtbar)', 'wp-interactive-maps' ),
+                    'draftTag'     => __( 'Entwurf', 'wp-interactive-maps' ),
+                    'publish'      => __( 'Veröffentlichen', 'wp-interactive-maps' ),
+                    'unpublish'    => __( 'Zurückziehen', 'wp-interactive-maps' ),
+                    'removeImage'  => __( 'Bild entfernen', 'wp-interactive-maps' ),
+                ),
+            )
+        );
+    }
+
+    /**
+     * Render the visual hotspot editor container on the Map edit screen.
+     *
+     * @param WP_Post $post The current map post.
+     */
+    public function render_hotspot_editor_meta_box( $post ) {
+        // New, unsaved maps have no ID / image yet.
+        if ( 'auto-draft' === $post->post_status ) {
+            echo '<p>' . esc_html__( 'Bitte zuerst die Karte mit einem Bild speichern. Danach erscheint hier der visuelle Editor.', 'wp-interactive-maps' ) . '</p>';
+            return;
+        }
+
+        $image_id = get_post_meta( $post->ID, '_wim_map_image_id', true );
+        if ( ! $image_id ) {
+            echo '<p>' . esc_html__( 'Diese Karte hat noch kein Bild. Bitte oben ein Kartenbild auswählen und speichern, dann steht der Editor bereit.', 'wp-interactive-maps' ) . '</p>';
+            return;
+        }
+
+        echo '<div id="wim-hotspot-editor"></div>';
     }
 
     /**
@@ -92,7 +183,7 @@ class WIM_Meta_Boxes {
      */
     public function enqueue_location_scripts( $hook ) {
         // Only load on post edit screens
-        if ( ! in_array( $hook, array( 'post.php', 'post-new.php' ) ) ) {
+        if ( ! in_array( $hook, array( 'post.php', 'post-new.php' ), true ) ) {
             return;
         }
 
@@ -107,372 +198,6 @@ class WIM_Meta_Boxes {
         // Enqueue WordPress color picker
         wp_enqueue_style( 'wp-color-picker' );
         wp_enqueue_script( 'wp-color-picker' );
-
-        // Add inline styles
-        add_action( 'admin_footer', array( $this, 'output_inline_map_editor_styles' ) );
-        
-        // Add inline script
-        add_action( 'admin_footer', array( $this, 'output_inline_map_editor_script' ) );
-    }
-    
-    /**
-     * Output inline styles for map editor
-     */
-    public function output_inline_map_editor_styles() {
-        ?>
-        <style>
-        #wim-map-editor-container {
-            margin-top: 20px;
-            border: 1px solid #ddd;
-            padding: 15px;
-            background: #f9f9f9;
-        }
-        #wim-map-editor-wrapper {
-            position: relative;
-            display: inline-block;
-            max-width: 100%;
-        }
-        #wim-map-editor-image {
-            display: block;
-            max-width: 100%;
-            height: auto;
-            cursor: crosshair;
-        }
-        #wim-map-editor-svg {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-        }
-        #wim-polygon-controls {
-            margin-top: 10px;
-        }
-        </style>
-        <?php
-    }
-    
-    /**
-     * Output inline script for map editor
-     */
-    public function output_inline_map_editor_script() {
-        $ajax_url = admin_url( 'admin-ajax.php' );
-        $nonce = wp_create_nonce( 'wim_map_editor' );
-        ?>
-        <script type="text/javascript">
-        jQuery(document).ready(function($) {
-            var MapEditor = {
-                mapId: null,
-                mapImageUrl: null,
-                mapWidth: null,
-                mapHeight: null,
-                locationType: 'place',
-                polygonPoints: [],
-                isDrawing: false,
-
-                init: function() {
-                    console.log('WIM Map Editor: Initializing...');
-                    this.bindEvents();
-                    this.loadMapImage();
-                },
-
-                bindEvents: function() {
-                    var self = this;
-                    
-                    $('#wim_location_map_id').on('change', function() {
-                        console.log('WIM Map Editor: Map selection changed to:', $(this).val());
-                        self.loadMapImage();
-                    });
-
-                    $('input[name="wim_location_type"]').on('change', function() {
-                        self.locationType = $(this).val();
-                        self.resetEditor();
-                    });
-
-                    $(document).on('click', '#wim-map-editor-image', function(e) {
-                        self.handleMapClick(e);
-                    });
-
-                    $(document).on('click', '#wim-clear-polygon', function(e) {
-                        e.preventDefault();
-                        self.clearPolygon();
-                    });
-
-                    $(document).on('click', '#wim-finish-polygon', function(e) {
-                        e.preventDefault();
-                        self.finishPolygon();
-                    });
-                },
-
-                loadMapImage: function() {
-                    var self = this;
-                    var mapId = $('#wim_location_map_id').val();
-
-                    if (!mapId) {
-                        this.hideMapEditor();
-                        return;
-                    }
-
-                    $.ajax({
-                        url: '<?php echo esc_js( $ajax_url ); ?>',
-                        type: 'POST',
-                        data: {
-                            action: 'wim_get_map_data',
-                            map_id: mapId,
-                            nonce: '<?php echo esc_js( $nonce ); ?>'
-                        },
-                        success: function(response) {
-                            console.log('AJAX response:', response);
-                            if (response.success && response.data) {
-                                self.mapId = mapId;
-                                self.mapImageUrl = response.data.image_url;
-                                self.mapWidth = response.data.width;
-                                self.mapHeight = response.data.height;
-                                self.renderMapEditor();
-                            } else {
-                                console.error('Map data error:', response);
-                                self.hideMapEditor();
-                            }
-                        },
-                        error: function(xhr, status, error) {
-                            console.error('AJAX error:', status, error, xhr.responseText);
-                            self.hideMapEditor();
-                        }
-                    });
-                },
-
-                renderMapEditor: function() {
-                    var self = this;
-                    var editorHtml = '<div id="wim-map-editor-container">';
-                    editorHtml += '<h4><?php echo esc_js( __( 'Visual Map Editor', 'wp-interactive-maps' ) ); ?></h4>';
-                    editorHtml += '<p class="description">' + this.getInstructionText() + '</p>';
-                    editorHtml += '<div id="wim-map-editor-wrapper">';
-                    editorHtml += '<img id="wim-map-editor-image" src="' + this.mapImageUrl + '" />';
-                    editorHtml += '<svg id="wim-map-editor-svg"></svg>';
-                    editorHtml += '</div>';
-
-                    if (this.locationType === 'area') {
-                        editorHtml += '<div id="wim-polygon-controls">';
-                        editorHtml += '<button type="button" id="wim-clear-polygon" class="button"><?php echo esc_js( __( 'Clear Polygon', 'wp-interactive-maps' ) ); ?></button> ';
-                        editorHtml += '<button type="button" id="wim-finish-polygon" class="button button-primary"><?php echo esc_js( __( 'Finish Polygon', 'wp-interactive-maps' ) ); ?></button>';
-                        editorHtml += '</div>';
-                    }
-
-                    editorHtml += '</div>';
-
-                    $('#wim-map-editor-container').remove();
-
-                    if (this.locationType === 'place') {
-                        $('#wim-place-coordinates').after(editorHtml);
-                    } else {
-                        $('#wim-area-coordinates').after(editorHtml);
-                    }
-
-                    this.loadExistingCoordinates();
-                },
-
-                getInstructionText: function() {
-                    if (this.locationType === 'place') {
-                        return '<?php echo esc_js( __( 'Click on the map to set the place coordinates.', 'wp-interactive-maps' ) ); ?>';
-                    } else {
-                        return '<?php echo esc_js( __( 'Click on the map to draw polygon points. Click "Finish" when done.', 'wp-interactive-maps' ) ); ?>';
-                    }
-                },
-
-                hideMapEditor: function() {
-                    $('#wim-map-editor-container').remove();
-                },
-
-                resetEditor: function() {
-                    this.polygonPoints = [];
-                    this.isDrawing = false;
-                    if (this.mapId) {
-                        this.renderMapEditor();
-                    }
-                },
-
-                handleMapClick: function(e) {
-                    var $img = $('#wim-map-editor-image');
-                    var offset = $img.offset();
-                    var x = e.pageX - offset.left;
-                    var y = e.pageY - offset.top;
-
-                    var scaleX = this.mapWidth / $img.width();
-                    var scaleY = this.mapHeight / $img.height();
-                    var actualX = Math.round(x * scaleX);
-                    var actualY = Math.round(y * scaleY);
-
-                    if (this.locationType === 'place') {
-                        this.setPlaceCoordinates(actualX, actualY);
-                        this.renderPlaceMarker(x, y);
-                    } else {
-                        this.addPolygonPoint(actualX, actualY, x, y);
-                    }
-                },
-
-                setPlaceCoordinates: function(x, y) {
-                    $('#wim_place_x').val(x);
-                    $('#wim_place_y').val(y);
-                },
-
-                renderPlaceMarker: function(x, y) {
-                    var svg = document.getElementById('wim-map-editor-svg');
-                    svg.innerHTML = '';
-
-                    var circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                    circle.setAttribute('cx', x);
-                    circle.setAttribute('cy', y);
-                    circle.setAttribute('r', '8');
-                    circle.setAttribute('fill', '#ff6600');
-                    circle.setAttribute('stroke', '#fff');
-                    circle.setAttribute('stroke-width', '2');
-                    svg.appendChild(circle);
-                },
-
-                addPolygonPoint: function(actualX, actualY, displayX, displayY) {
-                    this.polygonPoints.push({
-                        actual: [actualX, actualY],
-                        display: [displayX, displayY]
-                    });
-                    this.isDrawing = true;
-                    this.renderPolygon();
-                    this.updatePolygonField();
-                },
-
-                renderPolygon: function() {
-                    var svg = document.getElementById('wim-map-editor-svg');
-                    svg.innerHTML = '';
-
-                    if (this.polygonPoints.length === 0) return;
-
-                    for (var i = 0; i < this.polygonPoints.length; i++) {
-                        var point = this.polygonPoints[i].display;
-                        
-                        var circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                        circle.setAttribute('cx', point[0]);
-                        circle.setAttribute('cy', point[1]);
-                        circle.setAttribute('r', '5');
-                        circle.setAttribute('fill', '#ff6600');
-                        circle.setAttribute('stroke', '#fff');
-                        circle.setAttribute('stroke-width', '2');
-                        svg.appendChild(circle);
-
-                        if (i < this.polygonPoints.length - 1) {
-                            var nextPoint = this.polygonPoints[i + 1].display;
-                            var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-                            line.setAttribute('x1', point[0]);
-                            line.setAttribute('y1', point[1]);
-                            line.setAttribute('x2', nextPoint[0]);
-                            line.setAttribute('y2', nextPoint[1]);
-                            line.setAttribute('stroke', '#ff6600');
-                            line.setAttribute('stroke-width', '2');
-                            svg.appendChild(line);
-                        }
-                    }
-
-                    if (this.polygonPoints.length >= 3 && !this.isDrawing) {
-                        var points = this.polygonPoints.map(function(p) {
-                            return p.display[0] + ',' + p.display[1];
-                        }).join(' ');
-
-                        var polygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-                        polygon.setAttribute('points', points);
-                        polygon.setAttribute('fill', 'rgba(255, 102, 0, 0.3)');
-                        polygon.setAttribute('stroke', '#ff6600');
-                        polygon.setAttribute('stroke-width', '2');
-                        svg.insertBefore(polygon, svg.firstChild);
-                    }
-                },
-
-                updatePolygonField: function() {
-                    var actualPoints = this.polygonPoints.map(function(p) {
-                        return p.actual;
-                    });
-                    $('#wim_area_points').val(JSON.stringify(actualPoints));
-                },
-
-                clearPolygon: function() {
-                    this.polygonPoints = [];
-                    this.isDrawing = true;
-                    this.renderPolygon();
-                    $('#wim_area_points').val('');
-                },
-
-                finishPolygon: function() {
-                    if (this.polygonPoints.length < 3) {
-                        alert('<?php echo esc_js( __( 'A polygon must have at least 3 points.', 'wp-interactive-maps' ) ); ?>');
-                        return;
-                    }
-                    this.isDrawing = false;
-                    this.renderPolygon();
-                },
-
-                loadExistingCoordinates: function() {
-                    var self = this;
-                    var $img = $('#wim-map-editor-image');
-
-                    // Wait for image to load before calculating display coordinates
-                    $img.on('load', function() {
-                        if (self.locationType === 'place') {
-                            var x = $('#wim_place_x').val();
-                            var y = $('#wim_place_y').val();
-                            if (x && y) {
-                                var imgWidth = $img.width();
-                                var imgHeight = $img.height();
-                                
-                                if (imgWidth > 0 && imgHeight > 0) {
-                                    var scaleX = imgWidth / self.mapWidth;
-                                    var scaleY = imgHeight / self.mapHeight;
-                                    var displayX = parseFloat(x) * scaleX;
-                                    var displayY = parseFloat(y) * scaleY;
-                                    self.renderPlaceMarker(displayX, displayY);
-                                }
-                            }
-                        } else {
-                            var pointsJson = $('#wim_area_points').val();
-                            if (pointsJson) {
-                                try {
-                                    var actualPoints = JSON.parse(pointsJson);
-                                    if (Array.isArray(actualPoints) && actualPoints.length > 0) {
-                                        var imgWidth = $img.width();
-                                        var imgHeight = $img.height();
-                                        
-                                        if (imgWidth > 0 && imgHeight > 0) {
-                                            var scaleX = imgWidth / self.mapWidth;
-                                            var scaleY = imgHeight / self.mapHeight;
-                                            self.polygonPoints = actualPoints.map(function(point) {
-                                                return {
-                                                    actual: point,
-                                                    display: [point[0] * scaleX, point[1] * scaleY]
-                                                };
-                                            });
-                                            self.isDrawing = false;
-                                            self.renderPolygon();
-                                        }
-                                    }
-                                } catch (e) {
-                                    console.error('Error parsing polygon points:', e);
-                                }
-                            }
-                        }
-                    });
-
-                    // If image is already loaded (cached), trigger load event manually
-                    if ($img[0].complete) {
-                        $img.trigger('load');
-                    }
-                }
-            };
-
-            if ($('#wim_location_map_id').length) {
-                MapEditor.init();
-            } else {
-                console.log('WIM Map Editor: Map select field not found');
-            }
-        });
-        </script>
-        <?php
     }
 
     /**
@@ -574,9 +299,9 @@ class WIM_Meta_Boxes {
 
                 // Create the media uploader
                 mediaUploader = wp.media({
-                    title: '<?php esc_html_e( 'Select Map Image', 'wp-interactive-maps' ); ?>',
+                    title: '<?php echo esc_js( __( 'Select Map Image', 'wp-interactive-maps' ) ); ?>',
                     button: {
-                        text: '<?php esc_html_e( 'Use this image', 'wp-interactive-maps' ); ?>'
+                        text: '<?php echo esc_js( __( 'Use this image', 'wp-interactive-maps' ) ); ?>'
                     },
                     multiple: false,
                     library: {
@@ -694,7 +419,7 @@ class WIM_Meta_Boxes {
         wp_nonce_field( 'wim_save_location_meta', 'wim_location_meta_nonce' );
 
         // Get current meta values
-        $map_id = get_post_meta( $post->ID, '_wim_location_map_id', true );
+        $map_id = WIM_Map_Data::get_location_map_id( $post->ID );
         $location_type = get_post_meta( $post->ID, '_wim_location_type', true );
         $coordinates = get_post_meta( $post->ID, '_wim_location_coordinates', true );
         $marker_color = get_post_meta( $post->ID, '_wim_location_marker_color', true );
@@ -712,16 +437,13 @@ class WIM_Meta_Boxes {
         $coordinates_data = json_decode( $coordinates, true );
         $place_x = isset( $coordinates_data['x'] ) ? $coordinates_data['x'] : '';
         $place_y = isset( $coordinates_data['y'] ) ? $coordinates_data['y'] : '';
-        $area_points = isset( $coordinates_data['points'] ) ? json_encode( $coordinates_data['points'] ) : '';
+        $area_points = isset( $coordinates_data['points'] ) ? wp_json_encode( $coordinates_data['points'] ) : '';
 
-        // Parse images
-        $image_ids = array();
-        if ( ! empty( $images ) ) {
-            $image_ids = json_decode( $images, true );
-            if ( ! is_array( $image_ids ) ) {
-                $image_ids = array();
-            }
-        }
+        // Parse images. Always re-encode as a strict integer list: the value
+        // ends up inside a <script> block and must never be echoed raw.
+        $image_ids = ! empty( $images ) ? json_decode( $images, true ) : array();
+        $image_ids = is_array( $image_ids ) ? array_values( array_filter( array_map( 'absint', $image_ids ) ) ) : array();
+        $images    = wp_json_encode( $image_ids );
 
         // Query all published maps
         $maps = get_posts( array(
@@ -734,6 +456,15 @@ class WIM_Meta_Boxes {
 
         ?>
         <div class="wim-location-meta-box">
+            <div class="notice notice-info inline">
+                <p>
+                    <?php esc_html_e( 'Tipp: Punkte und Flächen lassen sich bequemer im visuellen Editor der Karte bearbeiten.', 'wp-interactive-maps' ); ?>
+                    <?php if ( $map_id && current_user_can( 'edit_post', $map_id ) ) : ?>
+                        <a href="<?php echo esc_url( get_edit_post_link( $map_id ) ); ?>"><?php esc_html_e( 'Zum Karten-Editor', 'wp-interactive-maps' ); ?></a>
+                    <?php endif; ?>
+                </p>
+            </div>
+
             <!-- Map Selection -->
             <p>
                 <label for="wim_location_map_id">
@@ -890,7 +621,7 @@ class WIM_Meta_Boxes {
 
             // Image gallery functionality
             var mediaUploader;
-            var imageIds = <?php echo ! empty( $images ) ? $images : '[]'; ?>;
+            var imageIds = <?php echo wp_json_encode( $image_ids ); ?>;
 
             $('#wim-add-location-images').on('click', function(e) {
                 e.preventDefault();
@@ -901,9 +632,9 @@ class WIM_Meta_Boxes {
                 }
 
                 mediaUploader = wp.media({
-                    title: '<?php esc_html_e( 'Select Location Images', 'wp-interactive-maps' ); ?>',
+                    title: '<?php echo esc_js( __( 'Select Location Images', 'wp-interactive-maps' ) ); ?>',
                     button: {
-                        text: '<?php esc_html_e( 'Add Images', 'wp-interactive-maps' ); ?>'
+                        text: '<?php echo esc_js( __( 'Add Images', 'wp-interactive-maps' ) ); ?>'
                     },
                     multiple: true,
                     library: {
@@ -919,7 +650,7 @@ class WIM_Meta_Boxes {
                             imageIds.push(attachment.id);
                             
                             var imageHtml = '<div class="wim-location-image" data-image-id="' + attachment.id + '" style="display: inline-block; margin: 5px; position: relative;">' +
-                                '<img src="' + attachment.sizes.thumbnail.url + '" style="width: 100px; height: 100px; object-fit: cover;" />' +
+                                '<img src="' + ((attachment.sizes && attachment.sizes.thumbnail) ? attachment.sizes.thumbnail.url : attachment.url) + '" style="width: 100px; height: 100px; object-fit: cover;" />' +
                                 '<button type="button" class="wim-remove-location-image" style="position: absolute; top: 0; right: 0; background: red; color: white; border: none; cursor: pointer; padding: 2px 6px;">×</button>' +
                                 '</div>';
                             
@@ -997,9 +728,12 @@ class WIM_Meta_Boxes {
             }
         }
 
-        // Save coordinates based on type
-        $location_type = isset( $_POST['wim_location_type'] ) ? $_POST['wim_location_type'] : 'place';
-        
+        // Save coordinates based on the (sanitized) type
+        $location_type = isset( $_POST['wim_location_type'] ) ? WIM_Sanitization::sanitize_location_type( wp_unslash( $_POST['wim_location_type'] ) ) : 'place';
+        if ( false === $location_type ) {
+            $location_type = 'place';
+        }
+
         if ( $location_type === 'place' ) {
             // Validate and save place coordinates
             $place_x = isset( $_POST['wim_place_x'] ) ? $_POST['wim_place_x'] : '';
@@ -1036,85 +770,6 @@ class WIM_Meta_Boxes {
         } else {
             update_post_meta( $post_id, '_wim_location_images', wp_json_encode( array() ) );
         }
-    }
-
-    /**
-     * AJAX handler to get map data for the visual editor.
-     */
-    public function ajax_get_map_data() {
-        // Verify nonce
-        if ( ! isset( $_POST['nonce'] ) || ! WIM_Sanitization::verify_nonce( $_POST['nonce'], 'wim_map_editor' ) ) {
-            wp_send_json_error( array( 
-                'message' => __( 'Invalid nonce', 'wp-interactive-maps' ),
-                'debug' => 'Nonce verification failed'
-            ) );
-            return;
-        }
-
-        // Check user permissions
-        if ( ! WIM_Sanitization::user_can_edit_maps() ) {
-            wp_send_json_error( array( 
-                'message' => __( 'Permission denied', 'wp-interactive-maps' ),
-                'debug' => 'User lacks edit_posts capability'
-            ) );
-            return;
-        }
-
-        // Get map ID
-        $map_id = isset( $_POST['map_id'] ) ? absint( $_POST['map_id'] ) : 0;
-
-        if ( ! $map_id ) {
-            wp_send_json_error( array( 
-                'message' => __( 'Invalid map ID', 'wp-interactive-maps' ),
-                'debug' => 'Map ID is 0 or not provided'
-            ) );
-            return;
-        }
-
-        // Get map post
-        $map = get_post( $map_id );
-
-        if ( ! $map || 'wim_map' !== $map->post_type ) {
-            wp_send_json_error( array( 
-                'message' => __( 'Map not found', 'wp-interactive-maps' ),
-                'debug' => 'Map post not found or wrong post type',
-                'map_id' => $map_id,
-                'post_type' => $map ? $map->post_type : 'null'
-            ) );
-            return;
-        }
-
-        // Get map meta data
-        $image_id = get_post_meta( $map_id, '_wim_map_image_id', true );
-        $width = get_post_meta( $map_id, '_wim_map_width', true );
-        $height = get_post_meta( $map_id, '_wim_map_height', true );
-
-        if ( ! $image_id ) {
-            wp_send_json_error( array( 
-                'message' => __( 'Map has no image', 'wp-interactive-maps' ),
-                'debug' => 'No image ID found in post meta',
-                'map_id' => $map_id
-            ) );
-            return;
-        }
-
-        $image_url = wp_get_attachment_url( $image_id );
-
-        if ( ! $image_url ) {
-            wp_send_json_error( array( 
-                'message' => __( 'Map image not found', 'wp-interactive-maps' ),
-                'debug' => 'Attachment URL not found',
-                'image_id' => $image_id
-            ) );
-            return;
-        }
-
-        // Return map data
-        wp_send_json_success( array(
-            'image_url' => esc_url( $image_url ),
-            'width' => absint( $width ),
-            'height' => absint( $height ),
-        ) );
     }
 }
 

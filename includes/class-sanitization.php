@@ -214,9 +214,13 @@ class WIM_Sanitization {
      * @return string|false Sanitized JSON string or false if invalid.
      */
     public static function sanitize_coordinates_json( $coordinates_json, $type ) {
+        if ( ! is_string( $coordinates_json ) ) {
+            return false;
+        }
+
         $coordinates = json_decode( $coordinates_json, true );
 
-        if ( null === $coordinates ) {
+        if ( ! is_array( $coordinates ) ) {
             return false;
         }
 
@@ -239,6 +243,65 @@ class WIM_Sanitization {
         }
 
         return wp_json_encode( $sanitized );
+    }
+
+    /**
+     * Sanitize callback for the coordinates meta field (REST / update_post_meta).
+     *
+     * The meta API does not pass the location type, so the shape of the value
+     * decides: an object with "points" is an area, otherwise a place.
+     * Invalid values become an empty string instead of being stored as-is.
+     *
+     * @param mixed $value Raw meta value.
+     * @return string Sanitized JSON string or ''.
+     */
+    public static function sanitize_coordinates_meta( $value ) {
+        if ( ! is_string( $value ) || '' === $value ) {
+            return '';
+        }
+
+        $decoded = json_decode( $value, true );
+        $type    = ( is_array( $decoded ) && isset( $decoded['points'] ) ) ? 'area' : 'place';
+
+        $sanitized = self::sanitize_coordinates_json( $value, $type );
+
+        return false === $sanitized ? '' : $sanitized;
+    }
+
+    /**
+     * Sanitize image IDs and return them as a JSON array string.
+     *
+     * Used as sanitize callback for the images meta field, so only a JSON
+     * array of valid image attachment IDs can ever be stored.
+     *
+     * @param mixed $value Array of IDs or JSON string.
+     * @return string JSON array string, e.g. "[12,34]".
+     */
+    public static function sanitize_image_ids_json( $value ) {
+        return wp_json_encode( self::sanitize_image_ids( $value ) );
+    }
+
+    /**
+     * Auth callback for the plugin's registered post meta.
+     *
+     * Signature follows the auth_post_meta_{$key} filter:
+     * ( $allowed, $meta_key, $object_id, $user_id, $cap, $caps ).
+     *
+     * @param bool   $allowed   Whether the user can edit the meta (ignored).
+     * @param string $meta_key  Meta key.
+     * @param int    $object_id Post ID.
+     * @param int    $user_id   User ID.
+     * @return bool True if the user may edit this specific post.
+     */
+    public static function meta_auth_callback( $allowed, $meta_key = '', $object_id = 0, $user_id = 0 ) {
+        $object_id = absint( $object_id );
+        if ( $object_id <= 0 ) {
+            return false;
+        }
+
+        $user_id = $user_id ? absint( $user_id ) : get_current_user_id();
+
+        return user_can( $user_id, 'edit_post', $object_id );
     }
 
     /**

@@ -123,6 +123,27 @@ class WIM_Settings {
             array( 'field' => 'default_layout' )
         );
         
+        // Uninstall Section
+        add_settings_section(
+            'wim_uninstall_section',
+            __( 'Deinstallation', 'wp-interactive-maps' ),
+            '__return_false',
+            'wim-settings'
+        );
+
+        add_settings_field(
+            'delete_data_on_uninstall',
+            __( 'Daten beim Löschen entfernen', 'wp-interactive-maps' ),
+            array( $this, 'render_checkbox_field' ),
+            'wim-settings',
+            'wim_uninstall_section',
+            array(
+                'field'       => 'delete_data_on_uninstall',
+                'label'       => __( 'Beim Löschen des Plugins alle Karten, Hotspots und Einstellungen endgültig entfernen.', 'wp-interactive-maps' ),
+                'description' => __( 'Bilder in der Mediathek bleiben erhalten. Ohne Haken bleiben Karten und Hotspots in der Datenbank, damit eine Neuinstallation sie wieder findet.', 'wp-interactive-maps' ),
+            )
+        );
+
         add_settings_field(
             'custom_css',
             __( 'Custom CSS', 'wp-interactive-maps' ),
@@ -254,6 +275,27 @@ class WIM_Settings {
     }
     
     /**
+     * Render checkbox field.
+     */
+    public function render_checkbox_field( $args ) {
+        $settings = $this->get_settings();
+        $field    = $args['field'];
+        $checked  = ! empty( $settings[ $field ] );
+        ?>
+        <label>
+            <input type="checkbox"
+                   name="<?php echo esc_attr( self::OPTION_NAME . '[' . $field . ']' ); ?>"
+                   value="1"
+                   <?php checked( $checked ); ?> />
+            <?php echo esc_html( $args['label'] ); ?>
+        </label>
+        <?php if ( ! empty( $args['description'] ) ) : ?>
+            <p class="description"><?php echo esc_html( $args['description'] ); ?></p>
+        <?php endif; ?>
+        <?php
+    }
+
+    /**
      * Render textarea field.
      */
     public function render_textarea_field( $args ) {
@@ -327,6 +369,9 @@ class WIM_Settings {
             $sanitized['custom_css'] = wp_strip_all_tags( $input['custom_css'] );
         }
         
+        // Checkbox: missing from the request when unchecked.
+        $sanitized['delete_data_on_uninstall'] = ! empty( $input['delete_data_on_uninstall'] );
+
         return $sanitized;
     }
     
@@ -351,6 +396,7 @@ class WIM_Settings {
             'area_fill_opacity'  => 30,
             'default_layout'     => 'side',
             'custom_css'         => '',
+            'delete_data_on_uninstall' => false,
         );
     }
     

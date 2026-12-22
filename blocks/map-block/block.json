@@ -1,13 +1,19 @@
 {
   "$schema": "https://schemas.wp.org/trunk/block.json",
-  "apiVersion": 2,
+  "apiVersion": 3,
   "name": "wim/interactive-map",
-  "title": "Interactive Map",
+  "title": "Interaktive Karte",
   "category": "widgets",
   "icon": "location-alt",
-  "description": "Display an interactive map with clickable locations",
-  "keywords": ["map", "interactive", "location"],
-  "version": "1.0.0",
+  "description": "Zeigt eine interaktive Karte mit anklickbaren Orten und Flächen.",
+  "keywords": [
+    "map",
+    "karte",
+    "interactive",
+    "location",
+    "hotspot"
+  ],
+  "version": "1.3.0",
   "textdomain": "wp-interactive-maps",
   "attributes": {
     "mapId": {
@@ -17,13 +23,29 @@
     "layout": {
       "type": "string",
       "default": "side",
-      "enum": ["side", "popup"]
+      "enum": [
+        "side",
+        "popup"
+      ]
     }
   },
   "supports": {
     "html": false,
-    "align": ["wide", "full"]
+    "align": [
+      "wide",
+      "full"
+    ],
+    "anchor": true,
+    "className": true,
+    "spacing": {
+      "margin": true
+    }
   },
   "editorScript": "file:./edit.js",
-  "editorStyle": "file:./editor.css"
+  "editorStyle": "file:./editor.css",
+  "example": {
+    "attributes": {
+      "mapId": 0
+    }
+  }
 }
