@@ -1,0 +1,31 @@
+{
+  "image_size": [1024, 724],
+  "locations": [
+    {"title": "Geisterholz", "type": "area", "color": "#4c6b1f", "coordinates": {"points": [[480, 44], [500, 40], [545, 46], [600, 55], [622, 66], [612, 100], [597, 130], [582, 155], [570, 185], [562, 204], [512, 210], [494, 214], [470, 208], [440, 199], [405, 186], [420, 152], [440, 118], [460, 80]]}},
+    {"title": "Himmelreich", "type": "area", "color": "#a8432f", "coordinates": {"points": [[403, 189], [440, 202], [470, 211], [494, 217], [514, 213], [560, 207], [550, 230], [535, 256], [505, 300], [494, 316], [497, 345], [530, 370], [555, 392], [590, 418], [625, 448], [624, 480], [600, 478], [540, 455], [480, 428], [420, 396], [350, 362], [300, 343], [268, 326], [285, 320], [325, 318], [345, 292], [375, 235]]}},
+    {"title": "Lohengrün", "type": "area", "color": "#1f6f8b", "coordinates": {"points": [[538, 260], [560, 270], [600, 281], [640, 300], [690, 318], [712, 332], [716, 362], [700, 400], [690, 440], [680, 475], [640, 464], [628, 446], [592, 418], [556, 392], [530, 368], [499, 345], [497, 316], [507, 300]]}},
+    {"title": "Streuobst Trendelkamp", "type": "area", "color": "#8f6a10", "coordinates": {"points": [[718, 334], [760, 342], [805, 360], [800, 380], [795, 440], [790, 500], [780, 545], [765, 547], [730, 530], [690, 508], [640, 486], [650, 479], [682, 478], [692, 440], [702, 400], [718, 362]]}},
+    {"title": "Streuobst", "type": "area", "color": "#8f6a10", "coordinates": {"points": [[926, 362], [976, 362], [976, 400], [974, 460], [974, 552], [928, 552], [926, 460], [926, 400]]}},
+    {"title": "Wangari Wald", "type": "area", "color": "#4c6b1f", "coordinates": {"points": [[202, 385], [328, 440], [461, 499], [543, 538], [584, 557], [606, 564], [607, 584], [596, 630], [579, 671], [538, 707], [461, 711], [369, 684], [313, 645], [325, 604], [326, 569], [287, 547], [238, 523], [189, 499], [141, 480], [169, 435]]}},
+    {"title": "Teich mit Brachfläche", "type": "area", "color": "#1f6f8b", "coordinates": {"points": [[134, 484], [189, 505], [238, 528], [287, 552], [321, 573], [319, 604], [306, 637], [246, 630], [169, 607], [119, 579], [112, 517]]}},
+    {"title": "Wildewald", "type": "area", "color": "#1f6f8b", "coordinates": {"points": [[640, 510], [665, 512], [700, 530], [750, 555], [740, 590], [735, 620], [716, 650], [710, 692], [582, 692], [590, 655], [604, 610], [618, 575], [630, 535]]}},
+    {"title": "Wichtel", "type": "place", "color": "#a8432f", "coordinates": {"x": 515, "y": 56}},
+    {"title": "Wölflinge", "type": "place", "color": "#a8432f", "coordinates": {"x": 488, "y": 69}},
+    {"title": "Pfadis / Pfadfinder", "type": "place", "color": "#a8432f", "coordinates": {"x": 590, "y": 87}},
+    {"title": "Material", "type": "place", "color": "#1f6f8b", "coordinates": {"x": 483, "y": 108}},
+    {"title": "Caravelle", "type": "place", "color": "#1f6f8b", "coordinates": {"x": 461, "y": 120}},
+    {"title": "Hexenring", "type": "place", "color": "#c26a12", "coordinates": {"x": 518, "y": 138}},
+    {"title": "Rover / Ranger", "type": "place", "color": "#a8432f", "coordinates": {"x": 438, "y": 168}},
+    {"title": "Juffis / Leiter", "type": "place", "color": "#a8432f", "coordinates": {"x": 546, "y": 176}},
+    {"title": "WC", "type": "place", "color": "#1f6f8b", "coordinates": {"x": 538, "y": 198}},
+    {"title": "Jugendgästehaus", "type": "place", "color": "#a8432f", "coordinates": {"x": 460, "y": 258}},
+    {"title": "Feuerarena", "type": "place", "color": "#c26a12", "coordinates": {"x": 415, "y": 262}},
+    {"title": "Zeltwiese", "type": "place", "color": "#8f6a10", "coordinates": {"x": 407, "y": 293}},
+    {"title": "Turm", "type": "place", "color": "#8f6a10", "coordinates": {"x": 453, "y": 373}},
+    {"title": "Bonses Scheune", "type": "place", "color": "#a8432f", "coordinates": {"x": 583, "y": 510}},
+    {"title": "Feenring", "type": "place", "color": "#4c6b1f", "coordinates": {"x": 434, "y": 568}},
+    {"title": "Jurte", "type": "place", "color": "#8f6a10", "coordinates": {"x": 412, "y": 213}},
+    {"title": "Trockenmauer", "type": "place", "color": "#8f6a10", "coordinates": {"x": 553, "y": 334}},
+    {"title": "Aura", "type": "place", "color": "#1f6f8b", "coordinates": {"x": 294, "y": 571}}
+  ]
+}

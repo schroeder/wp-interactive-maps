@@ -200,7 +200,8 @@ class InteractiveMap {
 
     const locations = this.mapData.locations;
     locations.filter(l => l.type === 'area').forEach(l => this.renderAreaPolygon(l));
-    locations.filter(l => l.type === 'place').forEach(l => this.renderPlaceMarker(l));
+    // Detail points need zoom, which only the large map has.
+    locations.filter(l => l.type === 'place' && !l.detail).forEach(l => this.renderPlaceMarker(l));
   }
 
   /**
@@ -219,6 +220,11 @@ class InteractiveMap {
     return group;
   }
 
+  /** Marker sizes are designed for a 1024 px wide image. */
+  unit() {
+    return Math.max(1, (this.mapData.image_width || 0) / 1024);
+  }
+
   renderPlaceMarker(location) {
     const c = location.coordinates;
     if (!c || typeof c.x === 'undefined' || typeof c.y === 'undefined') {
@@ -232,14 +238,14 @@ class InteractiveMap {
     const hitArea = document.createElementNS(WIM_SVG_NS, 'circle');
     hitArea.setAttribute('cx', c.x);
     hitArea.setAttribute('cy', c.y);
-    hitArea.setAttribute('r', '15');
+    hitArea.setAttribute('r', 15 * this.unit());
     hitArea.setAttribute('fill', 'transparent');
     hitArea.setAttribute('class', 'wim-marker-hitarea');
 
     const circle = document.createElementNS(WIM_SVG_NS, 'circle');
     circle.setAttribute('cx', c.x);
     circle.setAttribute('cy', c.y);
-    circle.setAttribute('r', '8');
+    circle.setAttribute('r', 8 * this.unit());
     circle.setAttribute('fill', color);
     circle.setAttribute('stroke', '#ffffff');
     circle.setAttribute('stroke-width', '2');
@@ -249,7 +255,7 @@ class InteractiveMap {
     const ring = document.createElementNS(WIM_SVG_NS, 'circle');
     ring.setAttribute('cx', c.x);
     ring.setAttribute('cy', c.y);
-    ring.setAttribute('r', '13');
+    ring.setAttribute('r', 13 * this.unit());
     ring.setAttribute('class', 'wim-focus-ring');
 
     group.appendChild(hitArea);

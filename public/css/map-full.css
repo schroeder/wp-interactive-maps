@@ -1,0 +1,107 @@
+/**
+ * WP Interactive Maps: large map in its own tab.
+ * Printed on a page without the theme, so the rules do not need a prefix.
+ */
+:root {
+  --paper: #f1ebdc; --card: #fcf8ec; --ink: #2f3a1c; --soft: #5d6547;
+  --wood: #6b4a2f; --jay: #1f6f8b; --line: #d8cfb4;
+  --caps: Futura, "Century Gothic", "Josefin Sans", "Trebuchet MS", sans-serif;
+  --text: "Avenir Next", Avenir, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--text); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--jay); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#map, #wire { position: fixed; inset: 0; width: 100%; height: 100%; }
+#map { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+#map.dragging { cursor: grabbing; }
+#wire { pointer-events: none; z-index: 2; }
+
+/* Schleier: laesst die Umgebung verblassen, Licht und aktive Form sind ausgespart */
+.paper-stop { stop-color: var(--paper); }
+#veil { fill: var(--paper); opacity: 0; transition: opacity .35s; pointer-events: none; }
+.mouse #veil { opacity: .3; }
+#map.focus #veil { opacity: .72; }
+
+.spot { cursor: pointer; outline: none; }
+.region path { fill: #fff; fill-opacity: 0; stroke-linejoin: round; stroke-linecap: round; }
+.region .rest { vector-effect: non-scaling-stroke; stroke: #fff; stroke-opacity: .75; stroke-width: 1.6; stroke-dasharray: 1 7; transition: stroke-opacity .3s; }
+.region .draw { stroke: var(--c); stroke-width: calc(3px / var(--k, 1)); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; pointer-events: none; }
+.region.on .draw { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset .8s ease-out; }
+.region.on .rest { stroke-opacity: 0; }
+
+.place .hit { fill: transparent; }
+.place .dot { fill: var(--c); stroke: #fffdf4; stroke-width: 2; transition: transform .2s; }
+.place .halo { fill: none; stroke: var(--c); stroke-width: 2; opacity: 0; }
+.place.on .dot { transform: scale(1.35); }
+.place.on .halo { opacity: 1; }
+.pop { animation: pop .45s cubic-bezier(.3,1.6,.5,1) backwards; }
+@keyframes pop { from { transform: scale(0); } }
+/* Detailpunkte: erst beim Vergrößern sichtbar */
+.detail { transition: opacity .3s, visibility .3s; }
+.detail.away:not(.on) { opacity: 0; visibility: hidden; }
+.spot:focus-visible .halo { opacity: 1; stroke: var(--jay); stroke-width: 4; }
+.region:focus-visible .draw { stroke: var(--jay); stroke-width: calc(5px / var(--k, 1)); }
+
+#wire path { fill: none; stroke: var(--wood); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 1; }
+#wire.go path { animation: draw .45s ease-out backwards; }
+#wire circle { fill: var(--wood); }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* Notizkarte */
+#card {
+  position: fixed; z-index: 3; width: 264px; padding: 14px 16px 16px; background: var(--card);
+  border-radius: 3px; box-shadow: 0 1px 2px #3b2c1440, 0 14px 30px -10px #3b2c1480;
+  pointer-events: none; transform: rotate(-1.2deg); animation: lay .22s ease-out;
+}
+@keyframes lay { from { opacity: 0; transform: translateY(8px) rotate(1deg); } }
+#card.open { width: 360px; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 20px 22px 22px; pointer-events: auto; transform: none; }
+#card .photo { display: block; width: 100%; aspect-ratio: 3/2; background: #fff; border: 6px solid #fff; box-shadow: 0 1px 4px #3b2c1455; margin-bottom: 12px; object-fit: cover; }
+#card.open .photo { border-width: 8px; }
+#card h2 { font: 500 19px/1.2 var(--caps); margin: 0; text-wrap: balance; overflow-wrap: break-word; }
+#card.open h2 { font-size: 25px; padding-right: 0; outline: none; }
+#card .body { margin-top: 6px; font-size: 14.5px; color: var(--soft); }
+#card:not(.open) .body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#card.open .body { font-size: 16px; color: var(--ink); }
+#card .body p { margin: 0 0 .6em; }
+.where { margin: 4px 0 0; font-size: 14.5px; color: var(--soft); }
+.link { border: 0; background: none; padding: 0; color: var(--jay); text-decoration: underline; text-underline-offset: 3px; }
+.more { display: inline-flex; align-items: center; min-height: 42px; margin-top: 14px; padding: 0 18px; border-radius: 4px; background: var(--jay); color: #fff; font: 500 16px var(--caps); text-decoration: none; }
+.more:hover { background: #17566d; }
+.inside { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.inside button { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 5px 12px; font-size: 14.5px; }
+.inside button:hover { border-color: var(--jay); }
+#card .close { position: sticky; float: right; top: 0; z-index: 1; width: 40px; height: 40px; margin: -8px -10px 4px 8px; border: 0; border-radius: 50%; background: var(--card); font-size: 24px; line-height: 1; }
+#card .close:hover { background: #efe7cf; }
+
+/* Bedienung */
+.ctl { background: var(--card); border: 0; border-radius: 4px; box-shadow: 0 1px 2px #3b2c1440, 0 6px 16px -6px #3b2c1470; }
+.ctl:hover { background: #fff; }
+#bar { position: fixed; z-index: 1; left: 16px; bottom: 16px; display: flex; gap: 8px; }
+#bar .ctl { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 16px; font: 500 16px var(--caps); color: inherit; text-decoration: none; white-space: nowrap; }
+#zoom { position: fixed; z-index: 1; right: 16px; bottom: 16px; display: grid; gap: 8px; }
+#zoom button { width: 44px; height: 44px; font-size: 22px; line-height: 1; display: grid; place-items: center; }
+#list { position: fixed; z-index: 4; left: 16px; top: 16px; bottom: 72px; width: 264px; background: var(--card); border-radius: 4px; box-shadow: 0 14px 30px -10px #3b2c1480; padding: 14px; overflow-y: auto; }
+#list input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid #a59c7f; border-radius: 4px; background: #fff; }
+#list h3 { font: 500 16px var(--caps); margin: 18px 0 4px; }
+#list ul { list-style: none; margin: 0; padding: 0; }
+#list li button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 4px 8px; border: 0; border-radius: 4px; background: none; text-align: left; }
+#list li button:hover, #list li button.on { background: #ece4ca; }
+#list i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--c); }
+#list .sq { border-radius: 3px; }
+#hint { position: fixed; z-index: 1; left: 50%; top: 16px; transform: translateX(-50%); margin: 0; padding: 9px 18px; background: var(--ink); color: #fbf7e8; border-radius: 99px; font-size: 15px; width: max-content; max-width: calc(100vw - 32px); text-align: center; pointer-events: none; transition: opacity .4s; }
+#hint.gone { opacity: 0; }
+
+@media (max-width: 700px) {
+  #card.open { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; max-height: 56dvh; border-radius: 14px 14px 0 0; padding-bottom: calc(22px + env(safe-area-inset-bottom)); animation: sheet .3s ease-out; }
+  #card.open .photo { aspect-ratio: auto; height: 20dvh; min-height: 110px; }
+  @keyframes sheet { from { transform: translateY(100%); } }
+  #list { right: 16px; width: auto; }
+  #bar .ctl { padding: 0 12px; font-size: 15px; }
+  #wire { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

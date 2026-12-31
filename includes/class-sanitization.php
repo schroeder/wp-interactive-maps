@@ -115,6 +115,18 @@ class WIM_Sanitization {
     }
 
     /**
+     * Sanitize the link of a location.
+     *
+     * Allows absolute http(s) URLs and site-relative paths ("/seite").
+     *
+     * @param mixed $link Raw link.
+     * @return string Sanitized URL or ''.
+     */
+    public static function sanitize_link( $link ) {
+        return is_string( $link ) ? esc_url_raw( trim( $link ), array( 'http', 'https' ) ) : '';
+    }
+
+    /**
      * Sanitize and validate image IDs array.
      *
      * @param mixed $images Array of image IDs or JSON string.

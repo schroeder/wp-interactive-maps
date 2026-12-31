@@ -126,13 +126,14 @@ class WIM_Post_Types {
         $args = array(
             'labels'             => $labels,
             'public'             => false,
-            'publicly_queryable' => false,
+            // Every location has its own page: it is the default link target of
+            // the info box on the large map. Not listed in search or sitemaps.
+            'publicly_queryable' => true,
             'exclude_from_search'=> true,
             'show_ui'            => true,
             'show_in_menu'       => 'edit.php?post_type=wim_map',
-            // Locations are only shown inside a map, never as standalone pages.
-            'query_var'          => false,
-            'rewrite'            => false,
+            'query_var'          => true,
+            'rewrite'            => array( 'slug' => 'location' ),
             'capability_type'    => 'post',
             'has_archive'        => false,
             'hierarchical'       => false,
@@ -241,6 +242,32 @@ class WIM_Post_Types {
                 'single'            => true,
                 'show_in_rest'      => true,
                 'sanitize_callback' => 'sanitize_hex_color',
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
+            )
+        );
+
+        register_post_meta(
+            'wim_location',
+            '_wim_location_link',
+            array(
+                'type'              => 'string',
+                'description'       => __( 'Link target of the info box (empty: page of the location)', 'wp-interactive-maps' ),
+                'single'            => true,
+                'show_in_rest'      => true,
+                'sanitize_callback' => array( 'WIM_Sanitization', 'sanitize_link' ),
+                'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
+            )
+        );
+
+        register_post_meta(
+            'wim_location',
+            '_wim_location_detail',
+            array(
+                'type'              => 'boolean',
+                'description'       => __( 'Show this place only after zooming in on the large map', 'wp-interactive-maps' ),
+                'single'            => true,
+                'show_in_rest'      => true,
+                'sanitize_callback' => 'rest_sanitize_boolean',
                 'auth_callback'     => array( 'WIM_Sanitization', 'meta_auth_callback' ),
             )
         );

@@ -67,6 +67,24 @@ Ab Version 1.1.0 lassen sich alle Punkte und Flächen einer Karte in **einer** O
 
 Alle Änderungen werden sofort über die REST-API gespeichert – kein manuelles JSON und kein Seitenwechsel.
 
+Weitere Felder und Funktionen im Editor:
+
+- **Link**: Ziel von „Mehr erfahren“ auf der großen Karte (`https://…` oder ein Pfad wie `/turm/`). Bleibt das Feld leer, wird die eigene Seite des Punkts oder der Region verlinkt (`/location/<name>/`).
+- **Erst beim Vergrößern zeigen** (nur Punkte): für viele dicht liegende Punkte, z. B. einzelne Bäume. Sie erscheinen in der großen Karte, sobald man heranzoomt oder ihre Region öffnet. In der eingebetteten Karte werden sie nicht gezeigt.
+- **Importieren**: legt Punkte und Flächen aus einer JSON-Datei als Entwürfe an. Vorhandene (gleicher Titel und Typ) werden übersprungen, nur `"detail": true` (erst beim Vergrößern zeigen) wird auf Nachfrage ergänzt. Beispiele: `data/orte-2026.json`, `data/streuobst-trendelkamp.json`.
+- **Bildwechsel**: Bekommt die Karte ein Bild mit anderer Pixelgröße, werden alle Positionen automatisch umgerechnet. Der Bildausschnitt muss dafür gleich geblieben sein.
+
+### Große Karte (eigener Tab)
+
+Unter jeder eingebetteten Karte steht der Link **Karte groß öffnen**. Er öffnet die Karte ohne Theme im ganzen Fenster (`<Karten-URL>?wim_view=full`).
+
+- Punkte und Regionen, Titel, Farben, Bilder und Links kommen aus dem Hotspot-Editor. Sichtbar ist nur, was veröffentlicht ist.
+- Der Infokasten zeigt einen Textanschnitt (30 Wörter) und den Link „Mehr erfahren“.
+- Bild im Kasten: erstes Bild des Hotspots, sonst das Beitragsbild, sonst ein Ausschnitt aus der Karte.
+- Orte, die innerhalb einer Fläche liegen, werden dieser Region automatisch zugeordnet.
+- `#ort-<ID>` am Ende der URL öffnet einen Ort direkt, z. B. für QR-Codes.
+- Kartenbilder am besten mit etwa 4000 px Breite hochladen. Die große Karte nutzt das Original bis 5000 px Breite, die eingebettete Karte die von WordPress verkleinerte Version.
+
 ### Barrierefreiheit
 
 - Alle Punkte und Flächen sind per Tab-Taste erreichbar und mit Enter oder Leertaste zu öffnen. Escape schließt die Details.
@@ -123,6 +141,7 @@ Hinweis: Wenn ein Seiten-Cache-Plugin (z. B. WP Rocket, LiteSpeed) aktiv ist, en
 | Filter | Standard | Zweck |
 | --- | --- | --- |
 | `wim_inline_map_data` | `true` | `false` lädt die Daten immer per REST statt eingebettet |
+| `wim_show_fullscreen_link` | `true` | `false` blendet „Karte groß öffnen“ aus |
 | `wim_rest_map_max_age` | `300` | Cache-Dauer (Sekunden) der öffentlichen REST-Antwort |
 
 ## Deinstallation

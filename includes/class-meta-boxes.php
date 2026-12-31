@@ -135,6 +135,21 @@ class WIM_Meta_Boxes {
                     'fieldTitle'   => __( 'Titel', 'wp-interactive-maps' ),
                     'fieldContent' => __( 'Beschreibung', 'wp-interactive-maps' ),
                     'fieldColor'   => __( 'Farbe', 'wp-interactive-maps' ),
+                    'fieldLink'    => __( 'Link', 'wp-interactive-maps' ),
+                    'linkHelp'     => __( 'Ziel von „Mehr erfahren". Leer: Seite dieses Ortes.', 'wp-interactive-maps' ),
+                    'fieldDetail'  => __( 'Erst beim Vergrößern zeigen', 'wp-interactive-maps' ),
+                    'detailHelp'   => __( 'Erscheint in der großen Karte beim Heranzoomen oder wenn die Region geöffnet ist, in der eingebetteten Karte nicht.', 'wp-interactive-maps' ),
+                    /* translators: %d: number of locations */
+                    'importUpdate' => __( '%d vorhandene Orte auf „Erst beim Vergrößern zeigen“ umstellen?', 'wp-interactive-maps' ),
+                    'import'       => __( 'Importieren', 'wp-interactive-maps' ),
+                    'importNoMap'  => __( 'Die Karte ist im Editor nicht geladen. Bitte die Seite neu laden und erneut importieren.', 'wp-interactive-maps' ),
+                    'importBroken' => __( 'Die Datei ist kein gültiges JSON:', 'wp-interactive-maps' ),
+                    'importInvalid'=> __( 'Die Datei enthält keine Orte. Erwartet wird eine Liste „locations“ wie in orte-2026.json.', 'wp-interactive-maps' ),
+                    /* translators: %d: number of locations */
+                    'importConfirm'=> __( '%d Orte als Entwürfe anlegen?', 'wp-interactive-maps' ),
+                    'importNothing'=> __( 'Alle Orte aus der Datei sind schon vorhanden.', 'wp-interactive-maps' ),
+                    /* translators: 1: current number, 2: total */
+                    'importRunning'=> __( 'Importiere %1$d von %2$d …', 'wp-interactive-maps' ),
                     'fieldImages'  => __( 'Bilder', 'wp-interactive-maps' ),
                     'addImages'    => __( 'Bilder hinzufügen', 'wp-interactive-maps' ),
                     'selectImages' => __( 'Bilder auswählen', 'wp-interactive-maps' ),
@@ -270,6 +285,9 @@ class WIM_Meta_Boxes {
                 <p>
                     <strong><?php esc_html_e( 'Image Dimensions:', 'wp-interactive-maps' ); ?></strong>
                     <?php echo esc_html( $width ); ?> × <?php echo esc_html( $height ); ?> px
+                </p>
+                <p>
+                    <a href="<?php echo esc_url( WIM_Fullscreen::get_url( $post->ID ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Große Karte ansehen', 'wp-interactive-maps' ); ?></a>
                 </p>
             <?php endif; ?>
 
@@ -556,6 +574,37 @@ class WIM_Meta_Boxes {
                 </p>
             </div>
 
+            <!-- Link -->
+            <p>
+                <label for="wim_location_link">
+                    <strong><?php esc_html_e( 'Link', 'wp-interactive-maps' ); ?></strong>
+                </label>
+            </p>
+            <p>
+                <input type="text"
+                       inputmode="url"
+                       id="wim_location_link"
+                       name="wim_location_link"
+                       value="<?php echo esc_attr( get_post_meta( $post->ID, '_wim_location_link', true ) ); ?>"
+                       placeholder="https://"
+                       style="width: 100%;" />
+            </p>
+            <p class="description">
+                <?php esc_html_e( 'Ziel von „Mehr erfahren" auf der großen Karte. Leer lassen, um die Seite dieses Ortes zu verlinken.', 'wp-interactive-maps' ); ?>
+            </p>
+
+            <!-- Zoom -->
+            <p>
+                <input type="hidden" name="wim_location_detail" value="0" />
+                <label>
+                    <input type="checkbox" name="wim_location_detail" value="1" <?php checked( (bool) get_post_meta( $post->ID, '_wim_location_detail', true ) ); ?> />
+                    <strong><?php esc_html_e( 'Erst beim Vergrößern zeigen', 'wp-interactive-maps' ); ?></strong>
+                </label>
+            </p>
+            <p class="description">
+                <?php esc_html_e( 'Nur für Punkte. In der großen Karte erscheint der Punkt, sobald man heranzoomt oder seine Region öffnet. In der eingebetteten Karte wird er nicht gezeigt.', 'wp-interactive-maps' ); ?>
+            </p>
+
             <!-- Color Picker -->
             <p>
                 <label for="wim_location_marker_color">
@@ -752,6 +801,25 @@ class WIM_Meta_Boxes {
                 if ( false !== $coordinates ) {
                     update_post_meta( $post_id, '_wim_location_coordinates', wp_json_encode( $coordinates ) );
                 }
+            }
+        }
+
+        // Save "show only after zooming in"
+        if ( isset( $_POST['wim_location_detail'] ) ) {
+            if ( '1' === $_POST['wim_location_detail'] ) {
+                update_post_meta( $post_id, '_wim_location_detail', 1 );
+            } else {
+                delete_post_meta( $post_id, '_wim_location_detail' );
+            }
+        }
+
+        // Save link
+        if ( isset( $_POST['wim_location_link'] ) ) {
+            $link = WIM_Sanitization::sanitize_link( wp_unslash( $_POST['wim_location_link'] ) );
+            if ( '' === $link ) {
+                delete_post_meta( $post_id, '_wim_location_link' );
+            } else {
+                update_post_meta( $post_id, '_wim_location_link', wp_slash( $link ) );
             }
         }
 

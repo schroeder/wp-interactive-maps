@@ -3,7 +3,7 @@
  * Plugin Name: WP Interactive Maps
  * Plugin URI: https://schmedding.digital
  * Description: Create interactive maps with clickable locations (points and areas) for WordPress sites
- * Version: 1.3.0
+ * Version: 1.5.0
  * Author: Dirk Schmedding
  * Author URI: https://schmedding.digital
  * License: GPL v2 or later
@@ -22,7 +22,7 @@ if ( ! defined( 'WPINC' ) ) {
 /**
  * Plugin version.
  */
-define( 'WIM_VERSION', '1.3.0' );
+define( 'WIM_VERSION', '1.5.0' );
 
 /**
  * Plugin root directory path.
@@ -79,6 +79,7 @@ function wim_init() {
     require_once WIM_PLUGIN_DIR . 'includes/class-map-data.php';
     require_once WIM_PLUGIN_DIR . 'includes/class-meta-boxes.php';
     require_once WIM_PLUGIN_DIR . 'includes/class-rest-api.php';
+    require_once WIM_PLUGIN_DIR . 'includes/class-fullscreen.php';
     require_once WIM_PLUGIN_DIR . 'includes/class-shortcode.php';
     require_once WIM_PLUGIN_DIR . 'includes/class-gutenberg-block.php';
     require_once WIM_PLUGIN_DIR . 'includes/class-settings.php';
@@ -124,6 +125,12 @@ function wim_maybe_upgrade() {
     // Migration for 1.3.0: the map of a location is stored in post_parent.
     if ( version_compare( $installed, '1.3.0', '<' ) ) {
         wim_migrate_130_location_parent();
+    }
+
+    // 1.4.0: locations have public URLs again (default target of the info box
+    // on the large map), so the rewrite rules must be rebuilt once.
+    if ( version_compare( $installed, '1.4.0', '<' ) ) {
+        update_option( 'wim_flush_rewrite_rules', 1 );
     }
 
     update_option( 'wim_db_version', WIM_VERSION );
@@ -278,5 +285,9 @@ function wim_register_frontend_assets() {
         WIM_VERSION,
         true
     );
+
+    // Large map in its own tab (see WIM_Fullscreen).
+    wp_register_style( 'wim-map-full', WIM_PLUGIN_URL . 'public/css/map-full.css', array(), WIM_VERSION );
+    wp_register_script( 'wim-map-full', WIM_PLUGIN_URL . 'public/js/map-full.js', array(), WIM_VERSION, true );
 }
 add_action( 'init', 'wim_register_frontend_assets' );

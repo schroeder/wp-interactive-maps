@@ -391,3 +391,15 @@
     display: none;
   }
 }
+
+/* Constant line width, independent of the pixel size of the map image. */
+.wim-marker-circle,
+.wim-area-polygon,
+.wim-focus-ring {
+  vector-effect: non-scaling-stroke;
+}
+
+/* Link to the large map */
+.wim-full-link {
+  margin: 12px 0 0;
+}

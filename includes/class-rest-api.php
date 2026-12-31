@@ -664,7 +664,7 @@ class WIM_REST_API {
     }
 
     /**
-     * Persist coordinate, color and image meta for a hotspot.
+     * Persist coordinate, color, link and image meta for a hotspot.
      *
      * @param int    $location_id Location post ID.
      * @param string $type        Location type ('place' or 'area').
@@ -674,6 +674,17 @@ class WIM_REST_API {
         // Coordinates.
         if ( isset( $params['coordinates'] ) ) {
             $coordinates = $params['coordinates'];
+
+            // The client states which image size its coordinates refer to
+            // (import files, or an editor opened before the image changed).
+            if ( isset( $params['image_size'][0], $params['image_size'][1] ) && is_array( $coordinates ) ) {
+                list( $width, $height ) = WIM_Map_Data::get_image_size( WIM_Map_Data::get_location_map_id( $location_id ) );
+                $from_width             = absint( $params['image_size'][0] );
+                $from_height            = absint( $params['image_size'][1] );
+                if ( $width && $height && $from_width && $from_height && ( $width !== $from_width || $height !== $from_height ) ) {
+                    $coordinates = WIM_Map_Data::scale_coordinates( $coordinates, $width / $from_width, $height / $from_height );
+                }
+            }
 
             if ( 'place' === $type ) {
                 $x = isset( $coordinates['x'] ) ? $coordinates['x'] : null;
@@ -696,6 +707,25 @@ class WIM_REST_API {
             $color = WIM_Sanitization::sanitize_color( $params['color'] );
             if ( false !== $color ) {
                 update_post_meta( $location_id, '_wim_location_marker_color', $color );
+            }
+        }
+
+        // Link (empty: the location's own page is used).
+        if ( isset( $params['link'] ) ) {
+            $link = WIM_Sanitization::sanitize_link( $params['link'] );
+            if ( '' === $link ) {
+                delete_post_meta( $location_id, '_wim_location_link' );
+            } else {
+                update_post_meta( $location_id, '_wim_location_link', wp_slash( $link ) );
+            }
+        }
+
+        // Show only after zooming in.
+        if ( isset( $params['detail'] ) ) {
+            if ( rest_sanitize_boolean( $params['detail'] ) ) {
+                update_post_meta( $location_id, '_wim_location_detail', 1 );
+            } else {
+                delete_post_meta( $location_id, '_wim_location_detail' );
             }
         }
 

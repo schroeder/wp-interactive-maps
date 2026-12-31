@@ -70,8 +70,13 @@
         }
       };
       if (body) {
+        // Coordinates are pixels of the image this editor is showing.
+        if (body.coordinates && !body.image_size && this.map) {
+          body.image_size = [this.map.image_width, this.map.image_height];
+        }
         opts.body = JSON.stringify(body);
       }
+      var self = this;
       return fetch(this.restUrl + path, opts).then(function (res) {
         if (!res.ok) {
           return res.json().then(function (data) {
@@ -79,6 +84,15 @@
           });
         }
         return res.json();
+      }).then(function (data) {
+        // The map image was replaced since this editor was opened: reload.
+        if (data.image_size && self.map &&
+            (data.image_size[0] !== self.map.image_width || data.image_size[1] !== self.map.image_height)) {
+          self.map.image_width = data.image_size[0];
+          self.map.image_height = data.image_size[1];
+          setTimeout(function () { self.loadData(); }, 0);
+        }
+        return data;
       });
     },
 
@@ -88,6 +102,7 @@
       this.request('GET', '/maps/' + this.mapId + '/editor')
         .then(function (data) {
           self.map = data;
+          self.loadError = '';
           self.hotspots = data.hotspots || [];
           if (!data.image_url) {
             self.setStatus(t('noImage', 'Diese Karte hat noch kein Bild. Bitte oben ein Kartenbild auswählen und speichern.'));
@@ -99,7 +114,8 @@
           self.setStatus('');
         })
         .catch(function (err) {
-          self.setStatus(t('loadError', 'Fehler beim Laden: ') + err.message);
+          self.loadError = t('loadError', 'Fehler beim Laden: ') + err.message;
+          self.setStatus(self.loadError);
         });
     },
 
@@ -121,6 +137,10 @@
               '<button type="button" class="button wim-he-tool" data-tool="area">' +
                 '<span class="dashicons dashicons-editor-ul"></span> ' + t('toolArea', 'Fläche') +
               '</button>' +
+            '</div>' +
+            '<div class="wim-he-import">' +
+              '<button type="button" class="button wim-he-import-btn"><span class="dashicons dashicons-upload"></span> ' + t('import', 'Importieren') + '</button>' +
+              '<input type="file" accept=".json,application/json" hidden>' +
             '</div>' +
             '<div class="wim-he-zoom">' +
               '<button type="button" class="button wim-he-zoom-out"><span class="dashicons dashicons-minus"></span></button>' +
@@ -160,6 +180,17 @@
         btn.addEventListener('click', function () {
           self.setTool(btn.getAttribute('data-tool'));
         });
+      });
+      var fileInput = this.root.querySelector('.wim-he-import input');
+      this.root.querySelector('.wim-he-import-btn').addEventListener('click', function () {
+        fileInput.click();
+      });
+      fileInput.addEventListener('change', function () {
+        var file = fileInput.files[0];
+        fileInput.value = '';
+        if (file) {
+          file.text().then(function (text) { return self.importLocations(text); });
+        }
       });
       this.root.querySelector('.wim-he-zoom-in').addEventListener('click', function () {
         self.zoom(1.25);
@@ -358,6 +389,11 @@
      * Rendering hotspots
      * ----------------------------------------------------------------- */
 
+    /** Marker sizes are designed for a 1024 px wide image. */
+    unit: function () {
+      return Math.max(1, (this.map.image_width || 0) / 1024);
+    },
+
     renderHotspots: function () {
       if (!this.svg) {
         return;
@@ -391,7 +427,7 @@
       var circle = document.createElementNS(SVG_NS, 'circle');
       circle.setAttribute('cx', hs.coordinates.x);
       circle.setAttribute('cy', hs.coordinates.y);
-      circle.setAttribute('r', 10);
+      circle.setAttribute('r', (hs.detail ? 4 : 10) * this.unit());
       circle.setAttribute('fill', hs.color || '#ff6600');
       circle.setAttribute('stroke', '#fff');
       circle.setAttribute('stroke-width', 2);
@@ -437,7 +473,7 @@
           var handle = document.createElementNS(SVG_NS, 'circle');
           handle.setAttribute('cx', p[0]);
           handle.setAttribute('cy', p[1]);
-          handle.setAttribute('r', 7);
+          handle.setAttribute('r', 7 * self.unit());
           handle.setAttribute('class', 'wim-he-vertex');
           handle.setAttribute('fill', '#fff');
           handle.setAttribute('stroke', hs.color || '#0055cc');
@@ -460,6 +496,7 @@
 
     drawDraft: function () {
       var pts = this.draftArea;
+      var unit = this.unit();
       var g = document.createElementNS(SVG_NS, 'g');
       g.setAttribute('class', 'wim-he-draft');
 
@@ -475,7 +512,7 @@
         var c = document.createElementNS(SVG_NS, 'circle');
         c.setAttribute('cx', p[0]);
         c.setAttribute('cy', p[1]);
-        c.setAttribute('r', 6);
+        c.setAttribute('r', 6 * unit);
         c.setAttribute('fill', '#ff6600');
         c.setAttribute('stroke', '#fff');
         c.setAttribute('stroke-width', 2);
@@ -634,6 +671,89 @@
       });
     },
 
+    /**
+     * Create drafts from a JSON file:
+     * { "image_size": [w, h], "locations": [ { title, type, coordinates, color, content, link, detail } ] }
+     * Locations that already exist (same title and type) are skipped; only a
+     * missing "detail" flag is added to them.
+     */
+    importLocations: function (text) {
+      var self = this;
+      // Not a problem of the file: without map and image nothing can be placed.
+      if (!this.map) {
+        window.alert(t('importNoMap', 'Die Karte ist im Editor nicht geladen. Bitte die Seite neu laden und erneut importieren.') +
+          (this.loadError ? '\n\n' + this.loadError : ''));
+        return Promise.resolve();
+      }
+      if (!this.map.image_url || !this.map.image_width || !this.map.image_height) {
+        window.alert(t('noImage', 'Diese Karte hat noch kein Bild. Bitte oben ein Kartenbild auswählen und speichern.'));
+        return Promise.resolve();
+      }
+
+      var data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        window.alert(t('importBroken', 'Die Datei ist kein gültiges JSON:') + '\n\n' + e.message);
+        return Promise.resolve();
+      }
+      var list = data && Array.isArray(data.locations) ? data.locations : [];
+      var all = list.filter(function (l) {
+        return l && l.title && l.coordinates && (l.type === 'place' || l.type === 'area');
+      });
+      if (!all.length) {
+        window.alert(t('importInvalid', 'Die Datei enthält keine Orte. Erwartet wird eine Liste „locations“ wie in orte-2026.json.'));
+        return Promise.resolve();
+      }
+      // Without a stated size, coordinates are pixels of the current image.
+      var imageSize = data.image_size || [this.map.image_width, this.map.image_height];
+      var todo = all.filter(function (l) {
+        return !self.hotspots.some(function (h) { return h.title === l.title && h.type === l.type; });
+      });
+      var update = this.hotspots.filter(function (h) {
+        return !h.detail && all.some(function (l) { return l.detail && h.title === l.title && h.type === l.type; });
+      });
+      if (!todo.length && !update.length) {
+        window.alert(t('importNothing', 'Alle Orte aus der Datei sind schon vorhanden.'));
+        return Promise.resolve();
+      }
+      if (todo.length && !window.confirm(t('importConfirm', '%d Orte als Entwürfe anlegen?').replace('%d', todo.length))) {
+        return Promise.resolve();
+      }
+      if (update.length && !window.confirm(t('importUpdate', '%d vorhandene Orte auf „Erst beim Vergrößern zeigen“ umstellen?').replace('%d', update.length))) {
+        update = [];
+      }
+      var total = todo.length + update.length;
+      var updated = update.reduce(function (chain, h, i) {
+        return chain.then(function () {
+          self.setStatus(t('importRunning', 'Importiere %1$d von %2$d …').replace('%1$d', i + 1).replace('%2$d', total));
+          return self.request('POST', '/hotspots/' + h.id, { detail: true }).then(function () { h.detail = true; });
+        });
+      }, Promise.resolve());
+      return todo.reduce(function (chain, l, i) {
+        return chain.then(function () {
+          self.setStatus(t('importRunning', 'Importiere %1$d von %2$d …').replace('%1$d', update.length + i + 1).replace('%2$d', total));
+          return self.request('POST', '/maps/' + self.mapId + '/hotspots', {
+            type: l.type,
+            title: l.title,
+            content: l.content || '',
+            color: l.color || '',
+            link: l.link || '',
+            detail: !!l.detail,
+            coordinates: l.coordinates,
+            image_size: imageSize
+          }).then(function (hs) { self.hotspots.push(hs); });
+        });
+      }, updated).then(function () {
+        self.setStatus('');
+      }).catch(function (err) {
+        self.setStatus(t('saveError', 'Fehler beim Speichern: ') + err.message);
+      }).then(function () {
+        self.renderHotspots();
+        self.renderList();
+      });
+    },
+
     persistCoordinates: function (hs) {
       var self = this;
       this.setStatus(t('saving', 'Speichere …'));
@@ -763,6 +883,13 @@
           '<input type="text" class="widefat wim-he-f-title"></label></p>' +
         '<p><label>' + t('fieldContent', 'Beschreibung') + '</label>' +
           '<textarea id="' + this.contentFieldId + '" rows="6" class="widefat wim-he-f-content"></textarea></p>' +
+        '<p><label>' + t('fieldLink', 'Link') + '<br>' +
+          '<input type="text" inputmode="url" class="widefat wim-he-f-link" placeholder="https://"></label>' +
+          '<span class="description">' + t('linkHelp', 'Ziel von „Mehr erfahren". Leer: Seite dieses Ortes.') + '</span></p>' +
+        (hs.type === 'place'
+          ? '<p><label><input type="checkbox" class="wim-he-f-detail"> ' + t('fieldDetail', 'Erst beim Vergrößern zeigen') + '</label><br>' +
+            '<span class="description">' + t('detailHelp', 'Erscheint in der großen Karte beim Heranzoomen oder wenn die Region geöffnet ist, in der eingebetteten Karte nicht.') + '</span></p>'
+          : '') +
         '<p><label>' + t('fieldColor', 'Farbe') + '<br>' +
           '<input type="color" class="wim-he-f-color"></label></p>' +
         '<p>' +
@@ -780,6 +907,10 @@
       var titleEl = this.panel.querySelector('.wim-he-f-title');
       var contentEl = this.panel.querySelector('.wim-he-f-content');
       var colorEl = this.panel.querySelector('.wim-he-f-color');
+      var linkEl = this.panel.querySelector('.wim-he-f-link');
+      var detailEl = this.panel.querySelector('.wim-he-f-detail');
+      if (detailEl) detailEl.checked = !!hs.detail;
+      linkEl.value = hs.link || '';
       titleEl.value = hs.title || '';
       contentEl.value = hs.content || '';
       colorEl.value = /^#[0-9a-f]{6}$/i.test(hs.color || '') ? hs.color : (hs.type === 'area' ? '#3388ff' : '#ff6600');
@@ -792,7 +923,13 @@
         self.saveHotspotFields(hs, {
           title: titleEl.value,
           content: self.getEditorContent(self.contentFieldId, contentEl),
+          link: linkEl.value,
+          detail: !!(detailEl && detailEl.checked),
           color: colorEl.value
+        }).then(function (updated) {
+          if (updated) {
+            linkEl.value = hs.link || ''; // show the address as it was stored
+          }
         });
       });
       var deleteBtn = this.panel.querySelector('.wim-he-delete');
@@ -808,6 +945,8 @@
         self.saveHotspotFields(hs, {
           title: titleEl.value,
           content: self.getEditorContent(self.contentFieldId, contentEl),
+          link: linkEl.value,
+          detail: !!(detailEl && detailEl.checked),
           color: colorEl.value,
           status: isPublished ? 'draft' : 'publish'
         }).then(function () {

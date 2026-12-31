@@ -275,3 +275,19 @@
   background: rgba(255, 255, 255, 0.3);
   color: #fff;
 }
+
+/* Constant line width, independent of the pixel size of the map image. */
+.wim-he-svg circle,
+.wim-he-svg polygon,
+.wim-he-svg polyline {
+  vector-effect: non-scaling-stroke;
+}
+
+.wim-he-import {
+  margin-left: auto;
+  margin-right: 12px;
+}
+
+.wim-he-import .dashicons {
+  vertical-align: text-bottom;
+}

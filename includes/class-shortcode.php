@@ -109,6 +109,8 @@ class WIM_Shortcode {
             esc_html__( 'Karte wird geladen …', 'wp-interactive-maps' )
         );
 
+        $container .= WIM_Fullscreen::render_link( $validated_map_id );
+
         if ( '' === $wrapper_attributes ) {
             return $container;
         }
